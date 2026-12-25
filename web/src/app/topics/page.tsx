@@ -101,7 +101,7 @@ export default function TopicsPage() {
       {isError && <ErrorState />}
       {data && data.length === 0 && <EmptyState />}
       {data && data.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <div className="table-wrap rounded-xl border border-slate-200 bg-white">
           <table className="min-w-full text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

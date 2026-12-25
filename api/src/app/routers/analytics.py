@@ -2,26 +2,31 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
 from app.db import SessionDep
-from app.schemas.analytics import CirculationResponse, MonthlyAnalyticsResponse
-from app.services.analytics import get_circulation, get_monthly_analytics
+from app.routers.overdue import JALALI_DATE, parse_jalali
+from app.schemas.analytics import CirculationResponse, ReportResponse
+from app.services.analytics import get_circulation, get_report
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
 
 @router.get(
-    "/monthly",
-    response_model=MonthlyAnalyticsResponse,
-    summary="Monthly analytics (default = previous completed Jalali month)",
+    "/report",
+    response_model=ReportResponse,
+    summary="Loans, people and amounts in a Jalali date range",
 )
-async def monthly(
+async def report(
     session: SessionDep,
-    year: int | None = Query(default=None, ge=1300, le=1500),
-    month: int | None = Query(default=None, ge=1, le=12),
-) -> MonthlyAnalyticsResponse:
-    return await get_monthly_analytics(session, year=year, month=month)
+    date_from: str = Query(pattern=JALALI_DATE, description="Jalali YYYY-MM-DD, inclusive"),
+    date_to: str = Query(pattern=JALALI_DATE, description="Jalali YYYY-MM-DD, inclusive"),
+) -> ReportResponse:
+    start = parse_jalali(date_from, "date_from")
+    end = parse_jalali(date_to, "date_to")
+    if start > end:
+        raise HTTPException(status_code=422, detail="date_from is after date_to")
+    return await get_report(session, start, end)
 
 
 @router.get(

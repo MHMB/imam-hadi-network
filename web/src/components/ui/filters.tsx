@@ -1,12 +1,47 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
+import { toPersianDigits } from "@/lib/format";
+
+import { normalizeNumber } from "./form";
+
+/** Typing must stop this long before a filter is applied; Enter applies it at once. */
+export const SEARCH_WAIT_MS = 2000;
 
 /** Shared filter toolbar primitives — one inline, wrapping row across every
  * list page so filters never stack into full-width bands. */
 
 export function FilterBar({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap items-center gap-2">{children}</div>;
+}
+
+/** Local text that is reported once typing stops (or on Enter / clearing), so a
+ * list isn't re-queried for every character. */
+function useSettled(value: string, commit: (v: string) => void) {
+  const [text, setText] = useState(value);
+  const sent = useRef(value);
+  const latest = useRef(commit);
+  latest.current = (v) => {
+    sent.current = v;
+    commit(v);
+  };
+
+  // The filter changed elsewhere (back button, a clamp): show it.  Our own
+  // change coming back must not overwrite letters typed in the meantime.
+  useEffect(() => {
+    if (value === sent.current) return;
+    sent.current = value;
+    setText(value);
+  }, [value]);
+  const pending = text !== value;
+  useEffect(() => {
+    if (!pending) return;
+    const h = setTimeout(() => latest.current(text), text === "" ? 0 : SEARCH_WAIT_MS);
+    return () => clearTimeout(h);
+  }, [text, pending]);
+
+  return { text, setText, flush: () => pending && latest.current(text), pending };
 }
 
 export function FilterSearch({
@@ -20,16 +55,26 @@ export function FilterSearch({
   placeholder: string;
   ariaLabel: string;
 }) {
+  const { text, setText, flush, pending } = useSettled(value, onChange);
   return (
-    <input
-      type="search"
-      inputMode="search"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      className="h-10 min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-4 text-sm shadow-sm focus:border-slate-900 focus:outline-none"
-    />
+    <span className="relative min-w-[180px] flex-1">
+      <input
+        type="search"
+        inputMode="search"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && flush()}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        className="h-10 w-full rounded-lg border border-slate-200 bg-white px-4 text-sm shadow-sm focus:border-slate-900 focus:outline-none"
+      />
+      {pending && text !== "" && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute end-10 top-3 h-4 w-4 animate-spin rounded-full border-2 border-slate-200 border-t-slate-500 motion-reduce:animate-none"
+        />
+      )}
+    </span>
   );
 }
 
@@ -108,20 +153,23 @@ export function FilterNumber({
   max?: number;
   placeholder?: string;
 }) {
+  // Text, not type=number: a Persian keyboard types ۰–۹, which number inputs refuse.
+  const { text, setText, flush } = useSettled(value === "" ? "" : toPersianDigits(value), (v) => {
+    const digits = normalizeNumber(v);
+    onChange(digits === "" ? "" : Math.min(Math.max(min, Number(digits)), max ?? Infinity));
+  });
   return (
     <label className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm shadow-sm focus-within:border-slate-900">
       <span className="text-xs text-slate-400">{label}:</span>
       <input
-        type="number"
+        type="text"
         inputMode="numeric"
-        min={min}
-        max={max}
-        value={value}
+        value={text}
         placeholder={placeholder}
-        onChange={(e) => {
-          const v = e.target.value;
-          onChange(v === "" ? "" : Math.max(min, Number(v)));
-        }}
+        onChange={(e) =>
+          setText(toPersianDigits(normalizeNumber(e.target.value).replace(/\D/g, "").slice(0, 5)))
+        }
+        onKeyDown={(e) => e.key === "Enter" && flush()}
         aria-label={label}
         className="w-14 bg-transparent text-center text-slate-800 focus:outline-none"
       />

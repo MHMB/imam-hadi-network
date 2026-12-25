@@ -13,6 +13,7 @@ import { PlatformIcon } from "@/components/ui/PlatformIcon";
 import { ErrorState, Loading } from "@/components/ui/States";
 import { displayPhone, fmtJalaliDate, fmtMoneyMT, toPersianDigits } from "@/lib/format";
 import { JALALI_MONTHS, messages } from "@/lib/i18n";
+import type { PersonDetailResponse } from "@/lib/api/client";
 import { useLoans, usePerson } from "@/lib/query/hooks";
 
 const GUARANTOR_LABELS: Record<string, string> = {
@@ -137,6 +138,8 @@ export default function PersonDetailPage({ params }: { params: Promise<{ id: str
           back={borrowedTotal - debtRemaining}
           remainingLabel={messages.profileDebtRemaining}
           remaining={debtRemaining}
+          overdueLabel={messages.overdueDebtShort}
+          overdue={sumAmounts(overdue.filter((i) => i.role === "borrower"))}
         />
         <SideCard
           title={messages.profileLent}
@@ -145,17 +148,12 @@ export default function PersonDetailPage({ params }: { params: Promise<{ id: str
           back={lentTotal - receivableRemaining}
           remainingLabel={messages.profileReceivableRemaining}
           remaining={receivableRemaining}
+          overdueLabel={messages.overdueReceivableShort}
+          overdue={sumAmounts(overdue.filter((i) => i.role === "lender"))}
         />
-        <div className="flex flex-col justify-center rounded-xl bg-slate-100 p-4">
-          <p className="text-sm font-medium text-slate-600">{messages.profileBalance}</p>
-          <p
-            className={`mt-1 text-2xl font-bold ${netCapital >= 0 ? "text-paid" : "text-overdue"}`}
-          >
-            {fmtMoneyMT(netCapital)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">{messages.profileBalanceHint}</p>
-        </div>
+        <GuaranteeCard guarantees={guarantees} />
       </div>
+      <BalanceStrip receivable={receivableRemaining} debt={debtRemaining} net={netCapital} />
 
       {/* Collapsible loans (default closed), tabs inside */}
       <LoansAccordion personId={personId} borrowedCount={borrowedCount} lentCount={lentCount} />
@@ -194,6 +192,91 @@ export default function PersonDetailPage({ params }: { params: Promise<{ id: str
   );
 }
 
+const sumAmounts = (items: { amount: string }[]) =>
+  items.reduce((acc, i) => acc + Number(i.amount), 0);
+
+function StatRow({ label, value, tone }: { label: string; value: string; tone: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <dt className="text-slate-500">{label}</dt>
+      <dd className={tone}>{value}</dd>
+    </div>
+  );
+}
+
+/** Overview of the loans this person guaranteed; the list itself is further down. */
+function GuaranteeCard({ guarantees: g }: { guarantees: PersonDetailResponse["guarantees"] }) {
+  const money = (v: string, tone: string) => (Number(v) > 0 ? tone : "text-slate-400");
+  return (
+    <Card>
+      <p className="text-sm font-medium text-slate-600">{messages.guaranteesTitle}</p>
+      <dl className="mt-2 space-y-1 text-sm">
+        <StatRow
+          label={messages.guaranteesLoans}
+          value={`${toPersianDigits(g.loan_count)} (${toPersianDigits(g.active_count)} ${messages.guaranteesActive})`}
+          tone={g.loan_count > 0 ? "font-semibold text-slate-900" : "text-slate-400"}
+        />
+        <StatRow
+          label={messages.guaranteesTotal}
+          value={fmtMoneyMT(Number(g.total))}
+          tone={money(g.total, "font-medium text-slate-900")}
+        />
+        <StatRow
+          label={messages.guaranteesRemaining}
+          value={fmtMoneyMT(Number(g.remaining))}
+          tone={money(g.remaining, "font-medium text-slate-900")}
+        />
+        <StatRow
+          label={messages.guaranteesOverdue}
+          value={fmtMoneyMT(Number(g.overdue))}
+          tone={money(g.overdue, "font-semibold text-overdue")}
+        />
+      </dl>
+    </Card>
+  );
+}
+
+/** What others still owe this person against what they still owe, on one scale. */
+function BalanceStrip({
+  receivable,
+  debt,
+  net,
+}: {
+  receivable: number;
+  debt: number;
+  net: number;
+}) {
+  const sum = receivable + debt;
+  return (
+    <Card className="flex flex-wrap items-center gap-x-6 gap-y-3 p-4">
+      <div>
+        <p className="text-sm font-medium text-slate-600">{messages.profileBalance}</p>
+        <p className={`text-xl font-bold ${net >= 0 ? "text-paid" : "text-overdue"}`}>
+          {fmtMoneyMT(net)}
+        </p>
+      </div>
+      <div className="min-w-56 flex-1 space-y-1.5">
+        <div className="flex h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+          {sum > 0 && (
+            <>
+              <div className="bg-paid" style={{ width: `${(receivable / sum) * 100}%` }} />
+              <div className="bg-overdue" style={{ width: `${(debt / sum) * 100}%` }} />
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap justify-between gap-x-4 text-xs text-slate-600">
+          <span>
+            {messages.profileReceivableRemaining}: {fmtMoneyMT(receivable)}
+          </span>
+          <span>
+            {messages.profileDebtRemaining}: {fmtMoneyMT(debt)}
+          </span>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function SideCard({
   title,
   total,
@@ -201,6 +284,8 @@ function SideCard({
   back,
   remainingLabel,
   remaining,
+  overdueLabel,
+  overdue,
 }: {
   title: string;
   total: number;
@@ -208,6 +293,8 @@ function SideCard({
   back: number;
   remainingLabel: string;
   remaining: number;
+  overdueLabel: string;
+  overdue: number;
 }) {
   const pct = total > 0 ? Math.round((Math.max(back, 0) / total) * 100) : 0;
   return (
@@ -224,10 +311,15 @@ function SideCard({
         </div>
         <div className="flex items-baseline justify-between">
           <dt className="text-slate-500">{remainingLabel}</dt>
-          <dd className={`font-medium ${remaining > 0 ? "text-overdue" : "text-slate-400"}`}>
+          <dd className={`font-medium ${remaining > 0 ? "text-slate-900" : "text-slate-400"}`}>
             {fmtMoneyMT(remaining)}
           </dd>
         </div>
+        <StatRow
+          label={overdueLabel}
+          value={fmtMoneyMT(overdue)}
+          tone={overdue > 0 ? "font-semibold text-overdue" : "text-slate-400"}
+        />
       </dl>
       {total > 0 && (
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
@@ -434,12 +526,6 @@ function InstallmentSection({
 const GUARANTEES_PREVIEW = 8;
 
 type SectionLabels = { count: string; total: string; remaining: string; overdue: string };
-const GUARANTEE_LABELS: SectionLabels = {
-  count: messages.guaranteesLoans,
-  total: messages.guaranteesTotal,
-  remaining: messages.guaranteesRemaining,
-  overdue: messages.guaranteesOverdue,
-};
 const BROKERED_LABELS: SectionLabels = {
   count: messages.brokeredLoans,
   total: messages.brokeredTotal,
@@ -451,10 +537,11 @@ const BROKERED_LABELS: SectionLabels = {
 function GuaranteesSection({
   guarantees,
   title,
-  labels = GUARANTEE_LABELS,
+  labels,
 }: {
   guarantees: NonNullable<ReturnType<typeof usePerson>["data"]>["guarantees"];
   title: string;
+  /** Shows the totals row; guarantees have theirs in the summary at the top. */
   labels?: SectionLabels;
 }) {
   const [all, setAll] = useState(false);
@@ -466,35 +553,39 @@ function GuaranteesSection({
       <h2 className="border-b border-slate-100 px-4 py-3 text-lg font-semibold text-slate-900">
         {title}
       </h2>
-      <dl className="grid grid-cols-2 gap-4 px-4 py-3 text-sm md:grid-cols-4">
-        <div>
-          <dt className="text-slate-500">{labels.count}</dt>
-          <dd className="mt-0.5 font-semibold text-slate-900">
-            {toPersianDigits(guarantees.loan_count)}
-            <span className="ms-1 text-xs font-normal text-slate-500">
-              ({toPersianDigits(guarantees.active_count)} {messages.guaranteesActive})
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">{labels.total}</dt>
-          <dd className="mt-0.5 font-semibold text-slate-900">
-            {fmtMoneyMT(Number(guarantees.total))}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">{labels.remaining}</dt>
-          <dd className="mt-0.5 font-semibold text-slate-900">
-            {fmtMoneyMT(Number(guarantees.remaining))}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">{labels.overdue}</dt>
-          <dd className={`mt-0.5 font-semibold ${overdue > 0 ? "text-overdue" : "text-slate-400"}`}>
-            {fmtMoneyMT(overdue)}
-          </dd>
-        </div>
-      </dl>
+      {labels && (
+        <dl className="grid grid-cols-2 gap-4 px-4 py-3 text-sm md:grid-cols-4">
+          <div>
+            <dt className="text-slate-500">{labels.count}</dt>
+            <dd className="mt-0.5 font-semibold text-slate-900">
+              {toPersianDigits(guarantees.loan_count)}
+              <span className="ms-1 text-xs font-normal text-slate-500">
+                ({toPersianDigits(guarantees.active_count)} {messages.guaranteesActive})
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">{labels.total}</dt>
+            <dd className="mt-0.5 font-semibold text-slate-900">
+              {fmtMoneyMT(Number(guarantees.total))}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">{labels.remaining}</dt>
+            <dd className="mt-0.5 font-semibold text-slate-900">
+              {fmtMoneyMT(Number(guarantees.remaining))}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-slate-500">{labels.overdue}</dt>
+            <dd
+              className={`mt-0.5 font-semibold ${overdue > 0 ? "text-overdue" : "text-slate-400"}`}
+            >
+              {fmtMoneyMT(overdue)}
+            </dd>
+          </div>
+        </dl>
+      )}
       <ul className="divide-y divide-slate-100 border-t border-slate-100">
         {shown.map((ln) => (
           <li

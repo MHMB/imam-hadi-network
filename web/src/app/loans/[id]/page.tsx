@@ -314,7 +314,7 @@ function ScheduleTable({
         </h2>
         <span className="text-sm text-slate-600">{fmtMoneyMT(sum)}</span>
       </div>
-      <div className="overflow-x-auto">
+      <div className="table-wrap">
         <table className="min-w-full text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>

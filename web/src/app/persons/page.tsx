@@ -156,7 +156,7 @@ function PersonsInner() {
             ))}
           </ul>
           {/* Desktop: table */}
-          <Card className="hidden overflow-x-auto p-0 md:block">
+          <Card className="table-wrap hidden p-0 md:block">
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>

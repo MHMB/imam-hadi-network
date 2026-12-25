@@ -5,6 +5,9 @@ import { useEffect, useId, useState } from "react";
 import { messages } from "@/lib/i18n";
 import { usePersons } from "@/lib/query/hooks";
 
+/** Shorter than the list filters: a loan form has several of these. Enter searches at once. */
+const PICKER_WAIT_MS = 800;
+
 export type PickedPerson = { id: number; full_name: string };
 
 /**
@@ -35,12 +38,14 @@ export function PersonCombobox({
   const [active, setActive] = useState(0);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(q.trim()), 250);
+    const t = setTimeout(() => setDebounced(q.trim()), PICKER_WAIT_MS);
     return () => clearTimeout(t);
   }, [q]);
 
   const results = usePersons({ q: debounced || undefined, page_size: 8 });
-  const items = debounced ? (results.data?.items ?? []) : [];
+  // Results for an older text are never offered: Enter could pick the wrong person.
+  const settled = debounced !== "" && q.trim() === debounced;
+  const items = settled ? (results.data?.items ?? []) : [];
 
   if (value) {
     return (
@@ -69,7 +74,7 @@ export function PersonCombobox({
       <input
         id={id}
         role="combobox"
-        aria-expanded={open && debounced.length > 0}
+        aria-expanded={open && settled}
         aria-controls={listId}
         aria-autocomplete="list"
         aria-invalid={invalid || undefined}
@@ -86,14 +91,23 @@ export function PersonCombobox({
         onKeyDown={(e) => {
           if (e.key === "ArrowDown") setActive((a) => Math.min(a + 1, items.length - 1));
           else if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
-          else if (e.key === "Enter" && items[active]) {
+          else if (e.key === "Enter") {
             e.preventDefault();
-            pick(items[active]);
+            if (!settled) setDebounced(q.trim());
+            else if (items[active]) pick(items[active]);
           }
         }}
         className={`h-10 w-full rounded-lg border bg-white px-3 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900/20 ${invalid ? "border-overdue" : "border-slate-300"}`}
       />
-      {open && debounced && (
+      {open && q.trim() !== "" && (!settled || results.isLoading) && (
+        <p
+          role="status"
+          className="absolute z-30 mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-500 shadow-lg"
+        >
+          {messages.searching}
+        </p>
+      )}
+      {open && settled && !results.isLoading && (
         <ul
           id={listId}
           role="listbox"

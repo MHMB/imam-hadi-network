@@ -210,7 +210,7 @@ export default function HomePage() {
               <h2 id="kpi-by-year" className="mb-3 text-lg font-semibold text-slate-900">
                 {messages.kpiByYear}
               </h2>
-              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="table-wrap rounded-xl border border-slate-200 bg-white">
                 <table className="min-w-full text-sm">
                   <thead className="bg-slate-50 text-slate-600">
                     <tr>

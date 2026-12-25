@@ -3,56 +3,86 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
-class MonthlyPeriod(BaseModel):
-    persian_year: int
-    persian_month: int = Field(ge=1, le=12)
-    label_fa: str  # "خرداد ۱۴۰۴"
+class ReportTotals(BaseModel):
+    loans: int
+    borrowers: int  # distinct people
+    lenders: int  # distinct people
+    people: int  # distinct people on either side
+    amount: Decimal
+    approximate: int
+    """Loans whose date is estimated from the first installment."""
 
 
-class NewLoansSummary(BaseModel):
-    count: int = Field(ge=0)
-    total_amount: Decimal
+class ReportDue(BaseModel):
+    """Lender-side installments falling due inside the range."""
 
-
-class InstallmentsDueByDay(BaseModel):
-    day: int = Field(ge=1, le=31)
-    count: int = Field(ge=0)
-    paid_amount: Decimal
-    unpaid_amount: Decimal
-
-
-class InstallmentsDueSummary(BaseModel):
-    count: int = Field(ge=0)
+    count: int
     amount_total: Decimal
     amount_paid: Decimal
     amount_unpaid: Decimal
     payment_rate_pct: float = Field(ge=0, le=100)  # 0 if total=0
-    by_day: list[InstallmentsDueByDay]
 
 
-class TopicBreakdownItem(BaseModel):
+class ReportBucket(BaseModel):
+    label_fa: str
+    loans: int = 0
+    borrowers: int = 0
+    lenders: int = 0
+    amount: Decimal = Decimal(0)
+    due_paid: Decimal = Decimal(0)
+    due_unpaid: Decimal = Decimal(0)
+
+
+class ReportTopic(BaseModel):
     topic_name: str
-    count: int = Field(ge=0)
-    total: Decimal
+    loans: int
+    borrowers: int
+    lenders: int
+    amount: Decimal
 
 
-class PersonAmountItem(BaseModel):
-    person_id: int
+class ReportPersonRef(BaseModel):
+    id: int
     full_name: str
+
+
+class ReportLoan(BaseModel):
+    id: int
+    loan_number: str
+    channel_number: str | None
+    persian_year: int
+    date: tuple[int, int, int]
+    approximate: bool
+    topic_name: str
+    borrowers: list[ReportPersonRef]
+    lenders: list[ReportPersonRef]
     total: Decimal
 
 
-class MonthlyAnalyticsResponse(BaseModel):
-    period: MonthlyPeriod
-    new_loans: NewLoansSummary
-    installments_due: InstallmentsDueSummary
-    new_loans_by_topic: list[TopicBreakdownItem]
-    top_borrowers: list[PersonAmountItem]
-    top_lenders: list[PersonAmountItem]
+class ReportPerson(BaseModel):
+    id: int
+    full_name: str
+    borrowed_loans: int = 0
+    borrowed_amount: Decimal = Decimal(0)
+    lent_loans: int = 0
+    lent_amount: Decimal = Decimal(0)
+
+
+class ReportResponse(BaseModel):
+    """Loans given in a Jalali date range, by time and topic, with the full lists."""
+
+    bucket: Literal["day", "month", "season"]
+    totals: ReportTotals
+    due: ReportDue
+    buckets: list[ReportBucket]
+    topics: list[ReportTopic]
+    loans: list[ReportLoan]
+    people: list[ReportPerson]
 
 
 class CirculationMonth(BaseModel):

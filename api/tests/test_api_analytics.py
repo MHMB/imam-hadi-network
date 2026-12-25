@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from datetime import date
 from pathlib import Path
 
-import jdatetime
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -14,7 +12,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.config import settings
 from app.importer.runner import run_import
 from app.main import app
-from app.services.analytics import previous_jalali_month
+from app.services.analytics import bucket_kind, loan_date
 from tests.db_tables import WIPE_TABLES as _WIPE_TABLES
 
 pytestmark = pytest.mark.integration
@@ -43,120 +41,76 @@ async def seeded_client(sample_xlsm_path: Path) -> AsyncIterator[AsyncClient]:
 # --- pure unit ---
 
 
-def test_previous_jalali_month_simple() -> None:
-    assert previous_jalali_month(jdatetime.date(1405, 5, 10)) == (1405, 4)
+def test_loan_date_prefers_the_real_one_and_estimates_otherwise() -> None:
+    assert loan_date((1405, 3, 7), (1405, 5, 1)) == ((1405, 3, 7), False)
+    assert loan_date(None, (1405, 5, 1)) == ((1405, 4, 1), True)
+    # Farvardin steps back into Esfand; a 31st is clamped, as is a legacy اسفند ۳۰.
+    assert loan_date(None, (1405, 1, 31)) == ((1404, 12, 29), True)
+    assert loan_date(None, (1402, 12, 30)) == ((1402, 11, 29), True)
+    assert loan_date(None, None) is None
 
 
-def test_previous_jalali_month_crosses_year() -> None:
-    assert previous_jalali_month(jdatetime.date(1405, 1, 5)) == (1404, 12)
+def test_bucket_kind_follows_the_range_length() -> None:
+    assert bucket_kind((1405, 3, 1), (1405, 3, 31)) == "day"
+    assert bucket_kind((1404, 7, 1), (1405, 6, 31)) == "month"
+    assert bucket_kind((1404, 7, 1), (1405, 7, 1)) == "season"
 
 
 # --- integration ---
 
+ALL = "/api/analytics/report?date_from=1390-01-01&date_to=1420-12-01"
+
 
 @pytest.mark.asyncio
-async def test_monthly_shape_default(seeded_client: AsyncClient) -> None:
-    r = await seeded_client.get("/api/analytics/monthly")
+async def test_report_over_everything_matches_the_kpis(seeded_client: AsyncClient) -> None:
+    kpi = (await seeded_client.get("/api/kpi")).json()
+    r = await seeded_client.get(ALL)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {
-        "period",
-        "new_loans",
-        "installments_due",
-        "new_loans_by_topic",
-        "top_borrowers",
-        "top_lenders",
-    }
-    assert set(body["period"]) == {"persian_year", "persian_month", "label_fa"}
-    assert 1 <= body["period"]["persian_month"] <= 12
-
-    # Default period = previous Jalali month vs today.
-    today_j = jdatetime.date.fromgregorian(date=date.today())
-    expected_year, expected_month = previous_jalali_month(today_j)
-    assert (
-        body["period"]["persian_year"],
-        body["period"]["persian_month"],
-    ) == (expected_year, expected_month)
+    t = body["totals"]
+    assert body["bucket"] == "season"
+    assert t["loans"] == kpi["loans_total"] == len(body["loans"])
+    assert float(t["amount"]) == 148
+    assert t["approximate"] == t["loans"]  # nothing in the workbook has a loan date
+    assert t["people"] == len(body["people"])
+    assert float(body["due"]["amount_unpaid"]) == float(kpi["outstanding_total"])
+    # Loans and money (not people) add up across time and across topics.
+    for part in ("buckets", "topics"):
+        assert sum(b["loans"] for b in body[part]) == t["loans"]
+        assert sum(float(b["amount"]) for b in body[part]) == float(t["amount"])
+    assert sum(float(b["due_paid"]) for b in body["buckets"]) == float(body["due"]["amount_paid"])
+    assert sum(float(p["borrowed_amount"]) for p in body["people"]) == float(t["amount"])
 
 
 @pytest.mark.asyncio
-async def test_monthly_explicit_year_month(seeded_client: AsyncClient) -> None:
-    # Sample data has installments due in many Jalali 1404 months; pick 1404/06.
-    r = await seeded_client.get("/api/analytics/monthly?year=1404&month=6")
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["period"]["persian_year"] == 1404
-    assert body["period"]["persian_month"] == 6
-
-    # Sample loan 1500 lender نفر 2 has installment due 1404/06/15.
-    by_day = {d["day"]: d for d in body["installments_due"]["by_day"]}
-    assert 15 in by_day
-    # That installment is paid (green) per sample → paid_amount > 0 on day 15.
-    assert float(by_day[15]["paid_amount"]) > 0
-
-
-@pytest.mark.asyncio
-async def test_payment_rate_zero_when_no_installments(seeded_client: AsyncClient) -> None:
-    # Pick a month with no installments due (1406/02 — past last scheduled).
-    body = (await seeded_client.get("/api/analytics/monthly?year=1410&month=12")).json()
-    assert body["installments_due"]["count"] == 0
-    assert body["installments_due"]["payment_rate_pct"] == 0
-
-
-@pytest.mark.asyncio
-async def test_monthly_topic_breakdown_nonempty_for_import_month(
-    seeded_client: AsyncClient,
-) -> None:
-    """New-loans grouping uses loan.created_at (= import time).  The import
-    just ran in the test fixture, so the *current* Jalali month should hold
-    all 9 sample loans grouped by their topics."""
-    today_j = jdatetime.date.fromgregorian(date=date.today())
-    body = (
-        await seeded_client.get(f"/api/analytics/monthly?year={today_j.year}&month={today_j.month}")
+async def test_report_range_is_inclusive_and_zero_filled(seeded_client: AsyncClient) -> None:
+    loans = (await seeded_client.get(ALL)).json()["loans"]
+    y, m, d = loans[0]["date"]
+    day = f"{y}-{m:02}-{d:02}"
+    one = (await seeded_client.get(f"/api/analytics/report?date_from={day}&date_to={day}")).json()
+    assert one["bucket"] == "day"
+    assert [ln["id"] for ln in one["loans"]] == [
+        ln["id"] for ln in loans if ln["date"] == [y, m, d]
+    ]
+    empty = (
+        await seeded_client.get("/api/analytics/report?date_from=1410-01-01&date_to=1410-06-31")
     ).json()
-    assert body["new_loans"]["count"] == 9
-    # Total of all loans in the sample = 148M (per /api/kpi).
-    assert float(body["new_loans"]["total_amount"]) == 148
-
-    topic_count_sum = sum(t["count"] for t in body["new_loans_by_topic"])
-    assert topic_count_sum == 9
-
-    # Top borrowers + lenders capped at 5 each.
-    assert len(body["top_borrowers"]) <= 5
-    assert len(body["top_lenders"]) <= 5
+    assert [b["loans"] for b in empty["buckets"]] == [0] * 6
+    assert empty["due"]["payment_rate_pct"] == 0
 
 
 @pytest.mark.asyncio
-async def test_installments_due_paid_unpaid_split_sums_to_total(
-    seeded_client: AsyncClient,
-) -> None:
-    body = (await seeded_client.get("/api/analytics/monthly?year=1404&month=6")).json()
-    summary = body["installments_due"]
-    assert float(summary["amount_paid"]) + float(summary["amount_unpaid"]) == float(
-        summary["amount_total"]
-    )
-    if float(summary["amount_total"]) > 0:
-        expected_rate = float(summary["amount_paid"]) / float(summary["amount_total"]) * 100
-        assert abs(summary["payment_rate_pct"] - round(expected_rate, 2)) < 0.01
-
-
-@pytest.mark.asyncio
-async def test_top_lists_use_due_month_not_import_time(seeded_client: AsyncClient) -> None:
-    """Top borrowers/lenders come from installments DUE in the month.
-
-    Regression: these used to filter by loan.created_at (= import time), so
-    every historical month rendered «موردی یافت نشد» on the analytics page.
-    Sample loan 1500 has an installment due 1404/06 → both lists non-empty.
-    """
-    body = (await seeded_client.get("/api/analytics/monthly?year=1404&month=6")).json()
-    assert body["top_lenders"], "lenders with installments due 1404/06 expected"
-    assert body["top_borrowers"], "borrowers of those loans expected"
-    for item in body["top_lenders"] + body["top_borrowers"]:
-        assert set(item) == {"person_id", "full_name", "total"}
-        assert float(item["total"]) > 0
-    # Worst-first ordering.
-    lender_totals = [float(i["total"]) for i in body["top_lenders"]]
-    assert lender_totals == sorted(lender_totals, reverse=True)
+@pytest.mark.parametrize(
+    "query",
+    [
+        "",
+        "date_from=1405-01-01",
+        "date_from=1405-02-01&date_to=1405-01-01",
+        "date_from=1405-07-31&date_to=1405-08-01",
+    ],
+)
+async def test_report_rejects_bad_ranges(client: AsyncClient, query: str) -> None:
+    assert (await client.get(f"/api/analytics/report?{query}")).status_code == 422
 
 
 @pytest.mark.asyncio
@@ -182,8 +136,10 @@ async def test_circulation_shape_and_consistency(seeded_client: AsyncClient) -> 
             assert key > prev, "months must be ordered oldest-first"
         prev = key
 
-    # Cross-check one month against the monthly endpoint.
+    # Cross-check one month against the report.
     target = next(m for m in months if (m["persian_year"], m["persian_month"]) == (1404, 6))
-    monthly = (await seeded_client.get("/api/analytics/monthly?year=1404&month=6")).json()
-    assert float(target["amount_total"]) == float(monthly["installments_due"]["amount_total"])
-    assert target["count"] == monthly["installments_due"]["count"]
+    due = (
+        await seeded_client.get("/api/analytics/report?date_from=1404-06-01&date_to=1404-06-31")
+    ).json()["due"]
+    assert float(target["amount_total"]) == float(due["amount_total"])
+    assert target["count"] == due["count"]

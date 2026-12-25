@@ -7,6 +7,8 @@ payment-date column required (that's a Phase-2 concern).
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -66,6 +68,26 @@ def _extra_filters(
     return filters
 
 
+def _loan_no(number: str) -> int:
+    """Leading digits of a loan number, so 999 sorts before 1000."""
+    m = re.match(r"\d+", number)
+    return int(m.group()) if m else 0
+
+
+# Every key ends in a unique id, so pages never overlap on equal values.
+_SORT_KEYS: dict[str, Callable[[OverdueInstallmentItem], tuple[Any, ...]]] = {
+    "days": lambda i: (i.days_overdue, i.installment_id),
+    "due": lambda i: (
+        i.due_persian_year,
+        i.due_persian_month,
+        i.due_day_of_month,
+        i.installment_id,
+    ),
+    "amount": lambda i: (i.amount, i.installment_id),
+    "loan_number": lambda i: (_loan_no(i.loan_number), i.persian_year, i.installment_id),
+}
+
+
 async def list_overdue(
     session: AsyncSession,
     *,
@@ -73,10 +95,12 @@ async def list_overdue(
     year: int | None = None,
     due_from: tuple[int, int, int] | None = None,
     due_to: tuple[int, int, int] | None = None,
+    sort: str = "days",
+    sort_dir: str = "desc",
     page: int = 1,
     page_size: int = 50,
 ) -> Page[OverdueInstallmentItem]:
-    """List currently-overdue lender-side installments, worst-first.
+    """List currently-overdue lender-side installments, worst-first by default.
 
     `min_days_overdue` filters in Python after Jalali→gregorian diff
     (negligible cost at expected scale, avoids modelling Jalali calendar
@@ -142,11 +166,6 @@ async def list_overdue(
             < tuple_(literal(today_y), literal(today_m), literal(today_d)),
             *_extra_filters(year, due_from, due_to),
         )
-        .order_by(
-            Installment.due_persian_year,
-            Installment.due_persian_month,
-            Installment.due_day_of_month,
-        )
     )
 
     rows = (await session.execute(stmt)).all()
@@ -184,8 +203,7 @@ async def list_overdue(
             )
         )
 
-    # Worst-first
-    items.sort(key=lambda i: i.days_overdue, reverse=True)
+    items.sort(key=_SORT_KEYS[sort], reverse=sort_dir == "desc")
     total = len(items)
     offset, limit = page_bounds(page, page_size)
     return Page[OverdueInstallmentItem](
