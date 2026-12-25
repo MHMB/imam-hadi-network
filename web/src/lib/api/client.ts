@@ -37,6 +37,8 @@ export type LoanUpdate = Schemas["LoanUpdate"];
 export type LenderSchedule = SchedulePreview["lenders"][number];
 export type SchedulePreview = Schemas["SchedulePreview"];
 export type SchedulePreviewRequest = Schemas["SchedulePreviewRequest"];
+export type PersonRef = Schemas["PersonRef"];
+export type ReceiptOut = Schemas["ReceiptOut"];
 export type PaymentCreate = Schemas["PaymentCreate"];
 export type PaymentOut = Schemas["PaymentOut"];
 export type PaymentPreview = Schemas["PaymentPreview"];
@@ -88,7 +90,7 @@ async function toApiError(res: Response, path: string): Promise<ApiError> {
 }
 
 async function sendJson<T>(
-  method: "POST" | "PUT" | "PATCH",
+  method: "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   body?: unknown,
 ): Promise<T> {
@@ -154,6 +156,10 @@ export const api = {
   ) => getJson<PageOfPersonListItem>(`/persons${qs(params)}`),
 
   guarantorOptions: () => getJson<GuarantorOption[]>("/persons/guarantors"),
+
+  council: () => getJson<PersonRef[]>("/persons/council"),
+  setCouncil: (id: number, member: boolean) =>
+    sendJson<PersonRef[]>("PUT", `/persons/${id}/council`, { member }),
 
   person: (id: number) => getJson<PersonDetailResponse>(`/persons/${id}`),
 
@@ -234,6 +240,23 @@ export const api = {
   createPayment: (loanId: number, body: PaymentCreate) =>
     sendJson<PaymentOut[]>("POST", `/loans/${loanId}/payments`, body),
   voidPayment: (paymentId: number) => sendJson<PaymentOut[]>("POST", `/payments/${paymentId}/void`),
+
+  receipts: (loanId: number) => getJson<ReceiptOut[]>(`/loans/${loanId}/receipts`),
+  receiptUrl: (id: number) => `${API_BASE}/receipts/${id}/file`,
+  removeReceipt: (id: number) => sendJson<ReceiptOut[]>("DELETE", `/receipts/${id}`),
+  uploadReceipt: async (loanId: number, file: File, paymentId?: number): Promise<ReceiptOut[]> => {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    if (paymentId !== undefined) form.append("payment_id", String(paymentId));
+    const path = `/loans/${loanId}/receipts`;
+    const res = await fetch(`${API_BASE}${path}`, {
+      method: "POST",
+      body: form,
+      cache: "no-store",
+    });
+    if (!res.ok) throw await toApiError(res, path);
+    return (await res.json()) as ReceiptOut[];
+  },
 
   uploadImports: async (files: File[], confirmAppDataLoss = false): Promise<ImportListItem[]> => {
     const form = new FormData();

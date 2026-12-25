@@ -28,10 +28,16 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def include_object(_obj: object, name: str | None, type_: str, *_: object) -> bool:
+    """The trigram index is raw SQL in a migration; autogenerate would drop it."""
+    return not (type_ == "index" and name == "ix_person_full_name_trgm")
+
+
 def do_run_migrations(connection: Connection) -> None:
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
+        include_object=include_object,
         compare_type=True,
         compare_server_default=True,
         render_as_batch=False,
@@ -46,6 +52,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_object=include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )

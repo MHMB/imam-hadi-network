@@ -42,9 +42,10 @@ from app.models.audit import AppUser, AuditLog  # noqa: E402
 from app.models.contact import LiaisonAlias, PersonAlias, PersonContact  # noqa: E402
 from app.models.import_ import DataIssue, Import  # noqa: E402
 from app.models.installment import Installment  # noqa: E402
-from app.models.loan import Loan, LoanParty  # noqa: E402
+from app.models.loan import Loan, LoanIntermediary, LoanParty  # noqa: E402
 from app.models.payment import Payment, PaymentAllocation  # noqa: E402
 from app.models.person import Person, PersonGuarantor  # noqa: E402
+from app.models.receipt import Receipt  # noqa: E402
 from app.models.topic import LoanTopic  # noqa: E402
 
 __all__ = [
@@ -56,6 +57,7 @@ __all__ = [
     "Installment",
     "LiaisonAlias",
     "Loan",
+    "LoanIntermediary",
     "LoanParty",
     "LoanTopic",
     "Payment",
@@ -64,4 +66,5 @@ __all__ = [
     "PersonAlias",
     "PersonContact",
     "PersonGuarantor",
+    "Receipt",
 ]

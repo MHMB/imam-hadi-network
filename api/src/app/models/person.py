@@ -72,6 +72,12 @@ class Person(Base, TimestampMixin):
     """Maps to ``تأیید`` in the legacy people sheet.  Filter only — no
     behaviour gating in Phase 1."""
 
+    is_council: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false", default=False
+    )
+    """Member of «شورای خادمین»: only they can be a loan's main guarantor
+    (the rule applies once at least one member is set)."""
+
     # No `guarantor_links` relationship on Person.  Earlier attempts to expose
     # PersonGuarantor here (even viewonly + passive_deletes + init=False) caused
     # SQLAlchemy to fire the orphan-cleanup sync rules against the just-inserted

@@ -88,7 +88,15 @@ async def test_loan_1500_detail_has_1_borrower_and_3_lenders(
     body = r.json()
 
     # Required keys (DESIGN.md §5.2)
-    assert set(body) == {"loan", "topic", "guarantor", "borrowers", "lenders", "totals"}
+    assert set(body) == {
+        "loan",
+        "topic",
+        "guarantor",
+        "intermediaries",
+        "borrowers",
+        "lenders",
+        "totals",
+    }
     assert body["loan"]["loan_number"] == "1500"
     assert body["topic"]["name"] == "درمان"
 

@@ -33,10 +33,12 @@ export function JalaliDatePicker({
   label,
   value,
   onChange,
+  clearable = true,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  clearable?: boolean;
 }) {
   const selected = parseJalali(value);
   const today = todayJalali();
@@ -102,7 +104,7 @@ export function JalaliDatePicker({
         <span className="text-xs text-slate-400">{label}:</span>
         <span>{shown}</span>
       </button>
-      {selected && (
+      {selected && clearable && (
         <button
           type="button"
           onClick={() => onChange("")}

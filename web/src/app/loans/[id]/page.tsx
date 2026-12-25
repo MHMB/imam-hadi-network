@@ -11,6 +11,7 @@ import {
 } from "@/components/loan/LoanEditDialogs";
 import { LoanFlow } from "@/components/loan/LoanFlow";
 import { PaymentDialog } from "@/components/loan/PaymentDialog";
+import { ReceiptsSection } from "@/components/loan/Receipts";
 import { AuditHistory } from "@/components/ui/AuditHistory";
 import { Button } from "@/components/ui/form";
 import { PlatformIcon } from "@/components/ui/PlatformIcon";
@@ -102,7 +103,7 @@ export default function LoanDetailPage({ params }: { params: Promise<{ id: strin
   if (isLoading) return <Loading />;
   if (isError || !data) return <ErrorState />;
 
-  const { loan, topic, guarantor, borrowers, lenders, totals } = data;
+  const { loan, topic, guarantor, intermediaries, borrowers, lenders, totals } = data;
   const schedule = buildSchedule(lenders, today);
 
   const loanNumber = (loan as Record<string, unknown>).loan_number as string;
@@ -185,6 +186,20 @@ export default function LoanDetailPage({ params }: { params: Promise<{ id: strin
               </Link>
             </li>
           )}
+          {intermediaries.map((p) => (
+            <li key={p.id} className="inline-flex items-center gap-2">
+              <span aria-hidden className="text-slate-400">
+                ←
+              </span>
+              <Link
+                href={`/persons/${p.id}`}
+                className="inline-flex min-h-9 items-center gap-2 rounded-full border border-amber-300 bg-white px-3 text-sm text-amber-900 hover:bg-amber-50"
+              >
+                <span>{messages.intermediary}</span>
+                <strong className="font-semibold">{p.full_name}</strong>
+              </Link>
+            </li>
+          ))}
           {fields.liaison_person ? (
             <li>
               <Link
@@ -275,6 +290,7 @@ export default function LoanDetailPage({ params }: { params: Promise<{ id: strin
       <ScheduleTable title={messages.paid} tone="paid" rows={schedule.paid} />
 
       <PaymentsList loanId={fields.id} />
+      <ReceiptsSection loanId={fields.id} />
       <AuditHistory entity="loan" id={fields.id} />
 
       {dialog === "pay" && <PaymentDialog loan={data} onClose={() => setDialog(null)} />}

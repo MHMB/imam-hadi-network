@@ -81,6 +81,7 @@ class LoanDetailResponse(BaseModel):
     )
     topic: TopicRef
     guarantor: PersonRef | None
+    intermediaries: list[PersonRef]  # ordered: closest to the main guarantor first
     borrowers: list[LoanPartyRef]
     lenders: list[LenderPartyRef]
     totals: LoanTotals

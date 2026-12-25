@@ -126,6 +126,10 @@ class GuarantorOption(BaseModel):
     members: int
 
 
+class CouncilUpdate(BaseModel):
+    member: bool
+
+
 class ContactRef(BaseModel):
     platform: Platform
     handle: str

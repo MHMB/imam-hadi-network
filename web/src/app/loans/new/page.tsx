@@ -4,8 +4,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { type GridLender, ScheduleGrid, sumMilli } from "@/components/loan/ScheduleGrid";
-import { NewPersonDialog } from "@/components/person/NewPersonDialog";
+import {
+  type ChainRow,
+  IntermediariesField,
+  MainGuarantorField,
+  chainIds,
+} from "@/components/loan/GuaranteeFields";
+import { ReceiptPicker, uploadReceipts } from "@/components/loan/Receipts";
+import { ScheduleGrid } from "@/components/loan/ScheduleGrid";
+import { PersonPicker } from "@/components/person/PersonPicker";
 import { Card } from "@/components/ui/Card";
 import {
   Button,
@@ -15,57 +22,20 @@ import {
   Select,
   TextInput,
   Textarea,
+  normalizeNumber,
 } from "@/components/ui/form";
 import { JalaliDatePicker, formatJalaliValue, parseJalali } from "@/components/ui/JalaliDatePicker";
-import { type PickedPerson, PersonCombobox } from "@/components/ui/PersonCombobox";
+import type { PickedPerson } from "@/components/ui/PersonCombobox";
 import { PLATFORMS, platformLabel } from "@/components/ui/PlatformIcon";
 import { ApiError, type Platform, api } from "@/lib/api/client";
-import { fmtMoneyMT } from "@/lib/format";
+import { fmtMoneyMT, toPersianDigits } from "@/lib/format";
 import { messages } from "@/lib/i18n";
 import { todayJalali } from "@/lib/jalali";
 import { useTopics, useWrite } from "@/lib/query/hooks";
+import { type GridLender, gridOk, sumMilli } from "@/lib/schedule-grid";
 
 type LenderRow = { key: number; person: PickedPerson | null; amount: string };
-type Mode = "equal" | "custom";
-
-/** Person picker with «عضو جدید» inline. */
-function PersonPicker({
-  value,
-  onChange,
-  invalid,
-  id,
-  describedBy,
-}: {
-  value: PickedPerson | null;
-  onChange: (p: PickedPerson | null) => void;
-  invalid?: boolean;
-  id?: string;
-  describedBy?: string;
-}) {
-  const [creating, setCreating] = useState<string | null>(null);
-  return (
-    <>
-      <PersonCombobox
-        id={id}
-        value={value}
-        onChange={onChange}
-        invalid={invalid}
-        describedBy={describedBy}
-        onCreateNew={(name) => setCreating(name)}
-      />
-      {creating !== null && (
-        <NewPersonDialog
-          initialName={creating}
-          onClose={() => setCreating(null)}
-          onCreated={(p) => {
-            onChange(p);
-            setCreating(null);
-          }}
-        />
-      )}
-    </>
-  );
-}
+type Mode = "equal" | "alternate";
 
 export default function NewLoanPage() {
   const router = useRouter();
@@ -82,7 +52,9 @@ export default function NewLoanPage() {
   const [mode, setMode] = useState<Mode>("equal");
   const [schedule, setSchedule] = useState<GridLender[] | null>(null);
   const [guarantor, setGuarantor] = useState<PickedPerson | null>(null);
-  const [liaison, setLiaison] = useState<PickedPerson | null>(null);
+  const [chain, setChain] = useState<ChainRow[]>([]);
+  const [channelNumber, setChannelNumber] = useState("");
+  const [receipts, setReceipts] = useState<File[]>([]);
   const [platform, setPlatform] = useState<Platform | "">("");
   const [note, setNote] = useState("");
   const [flagged, setFlagged] = useState(false);
@@ -96,11 +68,12 @@ export default function NewLoanPage() {
       lenders: lenders.map((l) => ({ person_id: l.person!.id, amount: l.amount })),
       months: Number(months),
       first_due: { year: fd!.jy, month: fd!.jm, day: fd!.jd },
+      mode,
     });
   });
-  const create = useWrite(() => {
+  const create = useWrite(async () => {
     const iss = parseJalali(issued);
-    return api.createLoan({
+    const { id } = await api.createLoan({
       borrower_id: borrower!.id,
       topic_id: Number(topicId),
       lenders: (schedule ?? []).map((g) => ({
@@ -115,12 +88,14 @@ export default function NewLoanPage() {
       })),
       issued: iss ? { year: iss.jy, month: iss.jm, day: iss.jd } : null,
       guarantor_id: guarantor?.id ?? null,
-      liaison_person_id: liaison?.id ?? null,
-      liaison_label: liaison?.full_name ?? null,
+      channel_number: channelNumber || null,
+      intermediary_ids: chainIds(chain),
       source_platform: platform || null,
       description: note || null,
       note_flagged: flagged,
     });
+    // The loan exists from here on: a failed receipt must not look like a failed loan.
+    return { id, failed: (await uploadReceipts(id, receipts)).length };
   });
   const previewErr = preview.error instanceof ApiError ? preview.error : null;
   const err = create.error instanceof ApiError ? create.error : null;
@@ -138,18 +113,16 @@ export default function NewLoanPage() {
         ),
     });
 
-  // Any change to who lends how much invalidates a generated schedule.
-  const setLendersAndReset = (next: LenderRow[]) => {
-    setLenders(next);
-    setSchedule(null);
-  };
-  const scheduleOk =
-    schedule !== null &&
-    schedule.every(
-      (g) =>
-        sumMilli(g.installments.map((i) => i.amount)) === sumMilli([g.amount]) &&
-        g.installments.length,
-    );
+  // The table belongs to these inputs: changing any of them asks for a new one.
+  const andReset =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setSchedule(null);
+      preview.reset();
+    };
+  const setLendersAndReset = andReset(setLenders);
+  const scheduleOk = schedule !== null && gridOk(schedule);
 
   return (
     <section className="space-y-6">
@@ -161,7 +134,7 @@ export default function NewLoanPage() {
       </header>
 
       <Card className="space-y-4">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-[2fr_2fr_1fr]">
           <Field label={messages.borrower} required error={err?.fields.borrower_id}>
             {(a) => (
               <PersonPicker
@@ -183,6 +156,17 @@ export default function NewLoanPage() {
                   </option>
                 ))}
               </Select>
+            )}
+          </Field>
+          <Field label={messages.channelNumber} error={err?.fields.channel_number}>
+            {(a) => (
+              <TextInput
+                {...a}
+                inputMode="numeric"
+                maxLength={32}
+                value={channelNumber}
+                onChange={(e) => setChannelNumber(e.target.value)}
+              />
             )}
           </Field>
         </div>
@@ -244,18 +228,23 @@ export default function NewLoanPage() {
           aria-label={messages.scheduleMode}
           className="grid gap-2 md:grid-cols-2"
         >
-          {(["equal", "custom"] as Mode[]).map((m) => (
+          {(["equal", "alternate"] as Mode[]).map((m) => (
             <label
               key={m}
               className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${mode === m ? "border-slate-900 bg-slate-50" : "border-slate-200"}`}
             >
-              <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} />
+              <input
+                type="radio"
+                name="mode"
+                checked={mode === m}
+                onChange={() => andReset(setMode)(m)}
+              />
               <span>
                 <span className="block text-sm font-semibold text-slate-900">
-                  {m === "equal" ? messages.modeEqual : messages.modeCustom}
+                  {m === "equal" ? messages.modeEqual : messages.modeAlternate}
                 </span>
                 <span className="block text-xs text-slate-600">
-                  {m === "equal" ? messages.modeEqualHint : messages.modeCustomHint}
+                  {m === "equal" ? messages.modeEqualHint : messages.modeAlternateHint}
                 </span>
               </span>
             </label>
@@ -269,14 +258,20 @@ export default function NewLoanPage() {
                 inputMode="numeric"
                 dir="ltr"
                 value={months}
-                onChange={(e) => setMonths(e.target.value.replace(/[^\d]/g, "").slice(0, 2))}
+                onChange={(e) =>
+                  andReset(setMonths)(normalizeNumber(e.target.value).replace(".", "").slice(0, 2))
+                }
                 className="w-24 text-start"
               />
             )}
           </Field>
           <div className="space-y-1">
             <span className="block text-sm font-medium text-slate-700">{messages.firstDue}</span>
-            <JalaliDatePicker label={messages.firstDue} value={firstDue} onChange={setFirstDue} />
+            <JalaliDatePicker
+              label={messages.firstDue}
+              value={firstDue}
+              onChange={andReset(setFirstDue)}
+            />
           </div>
           <Button
             variant="primary"
@@ -290,23 +285,21 @@ export default function NewLoanPage() {
           message={previewErr && !previewErr.fields.months ? previewErr.message : undefined}
         />
         {schedule && (
-          <ScheduleGrid
-            lenders={schedule}
-            editable={mode === "custom"}
-            onChange={setSchedule}
-            errors={err?.fields}
-          />
+          <ScheduleGrid lenders={schedule} onChange={setSchedule} errors={err?.fields} />
         )}
       </Card>
 
       <Card className="space-y-4">
+        <MainGuarantorField
+          value={guarantor}
+          onChange={setGuarantor}
+          error={err?.fields.guarantor_id}
+        />
+        <IntermediariesField rows={chain} onChange={setChain} errors={err?.fields} />
+      </Card>
+
+      <Card className="space-y-4">
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label={messages.guarantorLoan} error={err?.fields.guarantor_id}>
-            {(a) => <PersonPicker id={a.id} value={guarantor} onChange={setGuarantor} />}
-          </Field>
-          <Field label={messages.liaison} error={err?.fields.liaison_person_id}>
-            {(a) => <PersonPicker id={a.id} value={liaison} onChange={setLiaison} />}
-          </Field>
           <Field label={messages.platform}>
             {(a) => (
               <Select
@@ -335,15 +328,32 @@ export default function NewLoanPage() {
           <input type="checkbox" checked={flagged} onChange={(e) => setFlagged(e.target.checked)} />
           {messages.noteImportant}
         </label>
+        <div className="space-y-1">
+          <h2 className="text-sm font-medium text-slate-700">{messages.receipts}</h2>
+          <ReceiptPicker files={receipts} onChange={setReceipts} disabled={create.isPending} />
+        </div>
       </Card>
 
       <FormError
         message={
-          err && !Object.keys(err.fields).some((k) => k.startsWith("lenders") || k.endsWith("_id"))
+          err && !Object.keys(err.fields).some((k) => /^(lenders|intermediary_ids)|_id$/.test(k))
             ? err.message
             : undefined
         }
       />
+      {create.data && create.data.failed > 0 && (
+        <div
+          role="alert"
+          className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+        >
+          <p>
+            {messages.loanSavedReceiptsFailed.replace("{n}", toPersianDigits(create.data.failed))}
+          </p>
+          <Link href={`/loans/${create.data.id}`} className="font-semibold underline">
+            {messages.openLoan}
+          </Link>
+        </div>
+      )}
       <div className="flex justify-end gap-2">
         <Link
           href="/loans"
@@ -353,9 +363,13 @@ export default function NewLoanPage() {
         </Link>
         <Button
           variant="primary"
-          disabled={!borrower || !topicId || !scheduleOk || create.isPending}
+          disabled={!borrower || !topicId || !scheduleOk || create.isPending || create.isSuccess}
           onClick={() =>
-            create.mutate(undefined, { onSuccess: (r) => router.push(`/loans/${r.id}`) })
+            create.mutate(undefined, {
+              onSuccess: (r) => {
+                if (r.failed === 0) router.push(`/loans/${r.id}`);
+              },
+            })
           }
         >
           {create.isPending ? messages.saving : messages.createLoan}

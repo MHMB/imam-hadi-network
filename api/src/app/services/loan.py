@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import (
     Installment,
     Loan,
+    LoanIntermediary,
     LoanParty,
     LoanTopic,
     Payment,
@@ -289,6 +290,14 @@ async def get_loan_detail(session: AsyncSession, loan_id: int) -> LoanDetailResp
         if g is not None:
             guarantor = PersonRef(id=g.id, full_name=g.full_name, phone=g.phone)
 
+    chain = await session.execute(
+        select(Person.id, Person.full_name, Person.phone)
+        .join(LoanIntermediary, LoanIntermediary.person_id == Person.id)
+        .where(LoanIntermediary.loan_id == loan_id)
+        .order_by(LoanIntermediary.position)
+    )
+    intermediaries = [PersonRef(id=p.id, full_name=p.full_name, phone=p.phone) for p in chain]
+
     # All parties + their person info
     parties_rows = (
         await session.execute(
@@ -432,6 +441,7 @@ async def get_loan_detail(session: AsyncSession, loan_id: int) -> LoanDetailResp
         },
         topic=TopicRef(id=topic_obj.id, name=topic_obj.name),
         guarantor=guarantor,
+        intermediaries=intermediaries,
         borrowers=borrowers,
         lenders=lenders,
         totals=totals,

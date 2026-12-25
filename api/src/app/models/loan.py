@@ -212,3 +212,26 @@ class LoanParty(Base):
         Index("ix_loan_party_loan_role", "loan_id", "role"),
         Index("ix_loan_party_person_role", "person_id", "role"),
     )
+
+
+class LoanIntermediary(Base):
+    """«ضامن واسط»: one link of the guarantee chain of a loan, in order.
+
+    Position 1 is the closest to the main guarantor (``Loan.guarantor_id``);
+    the last one is the person who deals directly with the borrower.
+    """
+
+    __tablename__ = "loan_intermediary"
+
+    loan_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("loan.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
+    person_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("person.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint("loan_id", "person_id", name="uq_loan_intermediary_loan_person"),
+        CheckConstraint("position >= 1", name="position_positive"),
+    )

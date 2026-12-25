@@ -81,7 +81,7 @@ export function QuickActions() {
           <FormError message={notFound ? messages.loanNotFound : undefined} />
         </Dialog>
       )}
-      {loan && <PaymentDialog loan={loan} initialMode="pick" onClose={() => setLoan(null)} />}
+      {loan && <PaymentDialog loan={loan} onClose={() => setLoan(null)} />}
     </div>
   );
 }

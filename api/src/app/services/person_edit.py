@@ -229,3 +229,23 @@ async def update_person(
     )
     await session.commit()
     return person
+
+
+async def set_council(session: AsyncSession, user: AppUser, person_id: int, member: bool) -> bool:
+    """Add to / remove from «شورای خادمین».  False when the person does not exist."""
+    person = await session.get(Person, person_id, with_for_update=True)
+    if person is None:
+        return False
+    if person.is_council != member:
+        person.is_council = member
+        await record(
+            session,
+            user,
+            action="update",
+            entity="person",
+            entity_id=person.id,
+            before={"is_council": not member},
+            after={"is_council": member},
+        )
+        await session.commit()
+    return True

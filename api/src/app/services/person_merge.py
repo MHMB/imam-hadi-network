@@ -13,6 +13,7 @@ from app.models import (
     AppUser,
     LiaisonAlias,
     Loan,
+    LoanIntermediary,
     LoanParty,
     Payment,
     Person,
@@ -22,6 +23,36 @@ from app.models import (
 )
 from app.schemas.person import PersonMerge
 from app.services.audit import record
+
+
+async def _merge_chains(session: AsyncSession, keep_id: int, ids: list[int]) -> None:
+    """Repoint «ضامن واسط» rows; runs after ``Loan.guarantor_id`` was repointed."""
+    # In a chain a person stands once: keep the first place, drop the rest, and
+    # drop it entirely where the kept person is already the main guarantor.
+    places = (
+        (
+            await session.execute(
+                select(LoanIntermediary)
+                .where(LoanIntermediary.person_id.in_([keep_id, *ids]))
+                .order_by(LoanIntermediary.loan_id, LoanIntermediary.position)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    main_loans = set(
+        (await session.execute(select(Loan.id).where(Loan.guarantor_id == keep_id))).scalars()
+    )
+    first: dict[int, LoanIntermediary] = {}
+    for link in places:
+        if link.loan_id in first or link.loan_id in main_loans:
+            await session.delete(link)
+        else:
+            first[link.loan_id] = link
+    await session.flush()
+    for link in first.values():
+        link.person_id = keep_id
+    await session.flush()
 
 
 async def merge_persons(
@@ -58,6 +89,7 @@ async def merge_persons(
 
     for col in (LoanParty.person_id, Loan.guarantor_id, Loan.liaison_person_id, Payment.payer_id):
         await session.execute(update(col.class_).where(col.in_(ids)).values({col.key: keep_id}))
+    await _merge_chains(session, keep_id, ids)
     await session.execute(
         update(PersonContact)
         .where(PersonContact.person_id.in_(ids))
@@ -92,6 +124,7 @@ async def merge_persons(
         )
     )
 
+    keep.is_council = keep.is_council or any(d.is_council for d in drops)
     keep.is_verified = keep.is_verified or any(d.is_verified for d in drops)
     keep.bank_account = keep.bank_account or next(
         (d.bank_account for d in drops if d.bank_account), None

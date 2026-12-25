@@ -2,19 +2,36 @@
 
 import { useState } from "react";
 
-import { type GridLender, ScheduleGrid, sumMilli } from "@/components/loan/ScheduleGrid";
-import { Button, Dialog, Field, FormError, Select, Textarea } from "@/components/ui/form";
+import {
+  type ChainRow,
+  IntermediariesField,
+  MainGuarantorField,
+  chainIds,
+  toChain,
+} from "@/components/loan/GuaranteeFields";
+import { ScheduleGrid } from "@/components/loan/ScheduleGrid";
+import {
+  Button,
+  Dialog,
+  Field,
+  FormError,
+  Select,
+  TextInput,
+  Textarea,
+} from "@/components/ui/form";
 import { JalaliDatePicker, formatJalaliValue, parseJalali } from "@/components/ui/JalaliDatePicker";
-import { type PickedPerson, PersonCombobox } from "@/components/ui/PersonCombobox";
+import type { PickedPerson } from "@/components/ui/PersonCombobox";
 import { PLATFORMS, platformLabel } from "@/components/ui/PlatformIcon";
 import { ApiError, type LoanDetailResponse, type Platform, api } from "@/lib/api/client";
 import { fmtJalaliDate, fmtMoneyMT, toPersianDigits } from "@/lib/format";
 import { messages } from "@/lib/i18n";
 import { usePayments, useTopics, useWrite } from "@/lib/query/hooks";
+import { type GridLender, gridOk } from "@/lib/schedule-grid";
 
 type LoanFields = {
   id: number;
   topic_id?: number;
+  channel_number: string | null;
   description: string | null;
   note_flagged: boolean;
   source_platform: Platform | null;
@@ -24,7 +41,7 @@ type LoanFields = {
 
 export const loanFields = (d: LoanDetailResponse) => d.loan as unknown as LoanFields;
 
-/** Loan details: topic, guarantor, liaison, platform, issue date, note + flag. */
+/** Loan details: topic, channel number, guarantee chain, platform, issue date, note + flag. */
 export function EditLoanDialog({
   detail,
   onClose,
@@ -36,7 +53,8 @@ export function EditLoanDialog({
   const topics = useTopics();
   const [topicId, setTopicId] = useState(String(detail.topic.id));
   const [guarantor, setGuarantor] = useState<PickedPerson | null>(detail.guarantor ?? null);
-  const [liaison, setLiaison] = useState<PickedPerson | null>(f.liaison_person);
+  const [chain, setChain] = useState<ChainRow[]>(() => toChain(detail.intermediaries));
+  const [channelNumber, setChannelNumber] = useState(f.channel_number ?? "");
   const [platform, setPlatform] = useState<Platform | "">(f.source_platform ?? "");
   const [issued, setIssued] = useState(f.issued ? formatJalaliValue(...f.issued) : "");
   const [note, setNote] = useState(f.description ?? "");
@@ -46,7 +64,8 @@ export function EditLoanDialog({
     return api.updateLoan(f.id, {
       topic_id: Number(topicId),
       guarantor_id: guarantor?.id ?? null,
-      liaison_person_id: liaison?.id ?? null,
+      channel_number: channelNumber || null,
+      intermediary_ids: chainIds(chain),
       source_platform: platform || null,
       issued: d ? { year: d.jy, month: d.jm, day: d.jd } : null,
       description: note || null,
@@ -83,12 +102,24 @@ export function EditLoanDialog({
           </Select>
         )}
       </Field>
-      <Field label={messages.guarantorLoan} error={err?.fields.guarantor_id}>
-        {(a) => <PersonCombobox id={a.id} value={guarantor} onChange={setGuarantor} />}
+      <Field label={messages.channelNumber} error={err?.fields.channel_number}>
+        {(a) => (
+          <TextInput
+            {...a}
+            inputMode="numeric"
+            maxLength={32}
+            value={channelNumber}
+            onChange={(e) => setChannelNumber(e.target.value)}
+          />
+        )}
       </Field>
-      <Field label={messages.liaison} error={err?.fields.liaison_person_id}>
-        {(a) => <PersonCombobox id={a.id} value={liaison} onChange={setLiaison} />}
-      </Field>
+      <MainGuarantorField
+        value={guarantor}
+        onChange={setGuarantor}
+        current={detail.guarantor}
+        error={err?.fields.guarantor_id}
+      />
+      <IntermediariesField rows={chain} onChange={setChain} errors={err?.fields} />
       <Field label={messages.platform}>
         {(a) => (
           <Select {...a} value={platform} onChange={(e) => setPlatform(e.target.value as Platform)}>
@@ -157,11 +188,7 @@ export function EditScheduleDialog({
     }),
   );
   const err = save.error instanceof ApiError ? save.error : null;
-  const ok = grid.every(
-    (g) =>
-      g.installments.length > 0 &&
-      sumMilli(g.installments.map((i) => i.amount)) === sumMilli([g.amount]),
-  );
+  const ok = gridOk(grid);
   return (
     <Dialog
       open
@@ -181,7 +208,7 @@ export function EditScheduleDialog({
         </>
       }
     >
-      <ScheduleGrid lenders={grid} editable onChange={setGrid} errors={err?.fields} />
+      <ScheduleGrid lenders={grid} onChange={setGrid} errors={err?.fields} />
       <FormError
         message={
           err && !Object.keys(err.fields).some((k) => k.startsWith("lenders"))
