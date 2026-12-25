@@ -15,3 +15,43 @@ html {
     min-height: 44px;
   }
 }
+
+/* Tables keep their header visible while scrolling.  Wide screens scroll the
+ * page; narrower ones scroll inside the wrapper, which may also overflow
+ * sideways (an overflow box would otherwise swallow position: sticky). */
+@layer components {
+  .table-wrap {
+    overflow: auto;
+    max-height: calc(100dvh - 9rem);
+    /* Card padding would leave a gap where rows show above the stuck header. */
+    padding: 0 !important;
+  }
+  @screen xl {
+    .table-wrap {
+      overflow: visible;
+      max-height: none;
+    }
+  }
+  .table-wrap thead th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: #f8fafc;
+    box-shadow: inset 0 -1px 0 #e2e8f0;
+  }
+  .table-wrap thead th:first-child {
+    border-start-start-radius: 0.75rem;
+  }
+  .table-wrap thead th:last-child {
+    border-start-end-radius: 0.75rem;
+  }
+}
+
+/* Recharts places labels for left-to-right text; in an RTL page they would
+ * land on the axis line. Persian words still shape correctly. */
+.recharts-wrapper {
+  direction: ltr;
+}
+.recharts-tooltip-wrapper {
+  direction: rtl;
+}

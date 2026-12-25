@@ -15,10 +15,8 @@ router = APIRouter(prefix="/api/installments", tags=["overdue"])
 JALALI_DATE = r"^\d{4}-\d{1,2}-\d{1,2}$"
 
 
-def _jalali(value: str | None, name: str) -> tuple[int, int, int] | None:
+def parse_jalali(value: str, name: str) -> tuple[int, int, int]:
     """`1405-07-01` → (1405, 7, 1); rejects impossible months/days."""
-    if value is None:
-        return None
     y, m, d = (int(p) for p in value.split("-"))
     try:
         jdatetime.date(y, m, d)
@@ -42,6 +40,8 @@ async def overdue(
         default=None, pattern=JALALI_DATE, description="Jalali YYYY-MM-DD"
     ),
     due_to: str | None = Query(default=None, pattern=JALALI_DATE, description="Jalali YYYY-MM-DD"),
+    sort: str = Query(default="days", pattern="^(days|due|amount|loan_number)$"),
+    sort_dir: str = Query(default="desc", pattern="^(asc|desc)$"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
 ) -> Page[OverdueInstallmentItem]:
@@ -49,8 +49,10 @@ async def overdue(
         session,
         min_days_overdue=min_days_overdue,
         year=year,
-        due_from=_jalali(due_from, "due_from"),
-        due_to=_jalali(due_to, "due_to"),
+        due_from=parse_jalali(due_from, "due_from") if due_from else None,
+        due_to=parse_jalali(due_to, "due_to") if due_to else None,
+        sort=sort,
+        sort_dir=sort_dir,
         page=page,
         page_size=page_size,
     )

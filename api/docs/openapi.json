@@ -707,6 +707,28 @@
             "description": "Jalali YYYY-MM-DD"
           },
           {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(days|due|amount|loan_number)$",
+              "default": "days",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "sort_dir",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(asc|desc)$",
+              "default": "desc",
+              "title": "Sort Dir"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -1415,49 +1437,37 @@
         }
       }
     },
-    "/api/analytics/monthly": {
+    "/api/analytics/report": {
       "get": {
         "tags": [
           "analytics"
         ],
-        "summary": "Monthly analytics (default = previous completed Jalali month)",
-        "operationId": "monthly_api_analytics_monthly_get",
+        "summary": "Loans, people and amounts in a Jalali date range",
+        "operationId": "report_api_analytics_report_get",
         "parameters": [
           {
-            "name": "year",
+            "name": "date_from",
             "in": "query",
-            "required": false,
+            "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "integer",
-                  "maximum": 1500,
-                  "minimum": 1300
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Year"
-            }
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{1,2}-\\d{1,2}$",
+              "description": "Jalali YYYY-MM-DD, inclusive",
+              "title": "Date From"
+            },
+            "description": "Jalali YYYY-MM-DD, inclusive"
           },
           {
-            "name": "month",
+            "name": "date_to",
             "in": "query",
-            "required": false,
+            "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "integer",
-                  "maximum": 12,
-                  "minimum": 1
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Month"
-            }
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{1,2}-\\d{1,2}$",
+              "description": "Jalali YYYY-MM-DD, inclusive",
+              "title": "Date To"
+            },
+            "description": "Jalali YYYY-MM-DD, inclusive"
           }
         ],
         "responses": {
@@ -1466,7 +1476,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MonthlyAnalyticsResponse"
+                  "$ref": "#/components/schemas/ReportResponse"
                 }
               }
             }
@@ -2420,86 +2430,6 @@
         "title": "InstallmentStatus",
         "description": "Repayment installment state.\n\nDerived from the cell fill colour in the source xlsm (``#00B050`` = paid,\nanything else = unpaid).  Phase 2 will add intermediate states once\nactual payment dates are recorded."
       },
-      "InstallmentsDueByDay": {
-        "properties": {
-          "day": {
-            "type": "integer",
-            "maximum": 31.0,
-            "minimum": 1.0,
-            "title": "Day"
-          },
-          "count": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Count"
-          },
-          "paid_amount": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Paid Amount"
-          },
-          "unpaid_amount": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Unpaid Amount"
-          }
-        },
-        "type": "object",
-        "required": [
-          "day",
-          "count",
-          "paid_amount",
-          "unpaid_amount"
-        ],
-        "title": "InstallmentsDueByDay"
-      },
-      "InstallmentsDueSummary": {
-        "properties": {
-          "count": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Count"
-          },
-          "amount_total": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Amount Total"
-          },
-          "amount_paid": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Amount Paid"
-          },
-          "amount_unpaid": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Amount Unpaid"
-          },
-          "payment_rate_pct": {
-            "type": "number",
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Payment Rate Pct"
-          },
-          "by_day": {
-            "items": {
-              "$ref": "#/components/schemas/InstallmentsDueByDay"
-            },
-            "type": "array",
-            "title": "By Day"
-          }
-        },
-        "type": "object",
-        "required": [
-          "count",
-          "amount_total",
-          "amount_paid",
-          "amount_unpaid",
-          "payment_rate_pct",
-          "by_day"
-        ],
-        "title": "InstallmentsDueSummary"
-      },
       "IssueCategory": {
         "type": "string",
         "enum": [
@@ -3309,95 +3239,6 @@
         ],
         "title": "MeResponse"
       },
-      "MonthlyAnalyticsResponse": {
-        "properties": {
-          "period": {
-            "$ref": "#/components/schemas/MonthlyPeriod"
-          },
-          "new_loans": {
-            "$ref": "#/components/schemas/NewLoansSummary"
-          },
-          "installments_due": {
-            "$ref": "#/components/schemas/InstallmentsDueSummary"
-          },
-          "new_loans_by_topic": {
-            "items": {
-              "$ref": "#/components/schemas/TopicBreakdownItem"
-            },
-            "type": "array",
-            "title": "New Loans By Topic"
-          },
-          "top_borrowers": {
-            "items": {
-              "$ref": "#/components/schemas/PersonAmountItem"
-            },
-            "type": "array",
-            "title": "Top Borrowers"
-          },
-          "top_lenders": {
-            "items": {
-              "$ref": "#/components/schemas/PersonAmountItem"
-            },
-            "type": "array",
-            "title": "Top Lenders"
-          }
-        },
-        "type": "object",
-        "required": [
-          "period",
-          "new_loans",
-          "installments_due",
-          "new_loans_by_topic",
-          "top_borrowers",
-          "top_lenders"
-        ],
-        "title": "MonthlyAnalyticsResponse"
-      },
-      "MonthlyPeriod": {
-        "properties": {
-          "persian_year": {
-            "type": "integer",
-            "title": "Persian Year"
-          },
-          "persian_month": {
-            "type": "integer",
-            "maximum": 12.0,
-            "minimum": 1.0,
-            "title": "Persian Month"
-          },
-          "label_fa": {
-            "type": "string",
-            "title": "Label Fa"
-          }
-        },
-        "type": "object",
-        "required": [
-          "persian_year",
-          "persian_month",
-          "label_fa"
-        ],
-        "title": "MonthlyPeriod"
-      },
-      "NewLoansSummary": {
-        "properties": {
-          "count": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Count"
-          },
-          "total_amount": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Total Amount"
-          }
-        },
-        "type": "object",
-        "required": [
-          "count",
-          "total_amount"
-        ],
-        "title": "NewLoansSummary"
-      },
       "OverdueInstallmentItem": {
         "properties": {
           "installment_id": {
@@ -3858,30 +3699,6 @@
           "amount"
         ],
         "title": "PaymentPreviewRequest"
-      },
-      "PersonAmountItem": {
-        "properties": {
-          "person_id": {
-            "type": "integer",
-            "title": "Person Id"
-          },
-          "full_name": {
-            "type": "string",
-            "title": "Full Name"
-          },
-          "total": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Total"
-          }
-        },
-        "type": "object",
-        "required": [
-          "person_id",
-          "full_name",
-          "total"
-        ],
-        "title": "PersonAmountItem"
       },
       "PersonCreate": {
         "properties": {
@@ -4504,6 +4321,366 @@
         "title": "Platform",
         "description": "Messaging platforms (person contacts) and loan request channels."
       },
+      "ReportBucket": {
+        "properties": {
+          "label_fa": {
+            "type": "string",
+            "title": "Label Fa"
+          },
+          "loans": {
+            "type": "integer",
+            "title": "Loans",
+            "default": 0
+          },
+          "borrowers": {
+            "type": "integer",
+            "title": "Borrowers",
+            "default": 0
+          },
+          "lenders": {
+            "type": "integer",
+            "title": "Lenders",
+            "default": 0
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "default": "0"
+          },
+          "due_paid": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Due Paid",
+            "default": "0"
+          },
+          "due_unpaid": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Due Unpaid",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label_fa"
+        ],
+        "title": "ReportBucket"
+      },
+      "ReportDue": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "amount_total": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount Total"
+          },
+          "amount_paid": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount Paid"
+          },
+          "amount_unpaid": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount Unpaid"
+          },
+          "payment_rate_pct": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Payment Rate Pct"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "amount_total",
+          "amount_paid",
+          "amount_unpaid",
+          "payment_rate_pct"
+        ],
+        "title": "ReportDue",
+        "description": "Lender-side installments falling due inside the range."
+      },
+      "ReportLoan": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "loan_number": {
+            "type": "string",
+            "title": "Loan Number"
+          },
+          "channel_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Number"
+          },
+          "persian_year": {
+            "type": "integer",
+            "title": "Persian Year"
+          },
+          "date": {
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "integer"
+              }
+            ],
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Date"
+          },
+          "approximate": {
+            "type": "boolean",
+            "title": "Approximate"
+          },
+          "topic_name": {
+            "type": "string",
+            "title": "Topic Name"
+          },
+          "borrowers": {
+            "items": {
+              "$ref": "#/components/schemas/ReportPersonRef"
+            },
+            "type": "array",
+            "title": "Borrowers"
+          },
+          "lenders": {
+            "items": {
+              "$ref": "#/components/schemas/ReportPersonRef"
+            },
+            "type": "array",
+            "title": "Lenders"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "loan_number",
+          "channel_number",
+          "persian_year",
+          "date",
+          "approximate",
+          "topic_name",
+          "borrowers",
+          "lenders",
+          "total"
+        ],
+        "title": "ReportLoan"
+      },
+      "ReportPerson": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "borrowed_loans": {
+            "type": "integer",
+            "title": "Borrowed Loans",
+            "default": 0
+          },
+          "borrowed_amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Borrowed Amount",
+            "default": "0"
+          },
+          "lent_loans": {
+            "type": "integer",
+            "title": "Lent Loans",
+            "default": 0
+          },
+          "lent_amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Lent Amount",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_name"
+        ],
+        "title": "ReportPerson"
+      },
+      "ReportPersonRef": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_name"
+        ],
+        "title": "ReportPersonRef"
+      },
+      "ReportResponse": {
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "enum": [
+              "day",
+              "month",
+              "season"
+            ],
+            "title": "Bucket"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ReportTotals"
+          },
+          "due": {
+            "$ref": "#/components/schemas/ReportDue"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/ReportBucket"
+            },
+            "type": "array",
+            "title": "Buckets"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/ReportTopic"
+            },
+            "type": "array",
+            "title": "Topics"
+          },
+          "loans": {
+            "items": {
+              "$ref": "#/components/schemas/ReportLoan"
+            },
+            "type": "array",
+            "title": "Loans"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/ReportPerson"
+            },
+            "type": "array",
+            "title": "People"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bucket",
+          "totals",
+          "due",
+          "buckets",
+          "topics",
+          "loans",
+          "people"
+        ],
+        "title": "ReportResponse",
+        "description": "Loans given in a Jalali date range, by time and topic, with the full lists."
+      },
+      "ReportTopic": {
+        "properties": {
+          "topic_name": {
+            "type": "string",
+            "title": "Topic Name"
+          },
+          "loans": {
+            "type": "integer",
+            "title": "Loans"
+          },
+          "borrowers": {
+            "type": "integer",
+            "title": "Borrowers"
+          },
+          "lenders": {
+            "type": "integer",
+            "title": "Lenders"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic_name",
+          "loans",
+          "borrowers",
+          "lenders",
+          "amount"
+        ],
+        "title": "ReportTopic"
+      },
+      "ReportTotals": {
+        "properties": {
+          "loans": {
+            "type": "integer",
+            "title": "Loans"
+          },
+          "borrowers": {
+            "type": "integer",
+            "title": "Borrowers"
+          },
+          "lenders": {
+            "type": "integer",
+            "title": "Lenders"
+          },
+          "people": {
+            "type": "integer",
+            "title": "People"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount"
+          },
+          "approximate": {
+            "type": "integer",
+            "title": "Approximate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loans",
+          "borrowers",
+          "lenders",
+          "people",
+          "amount",
+          "approximate"
+        ],
+        "title": "ReportTotals"
+      },
       "ScheduleEdit": {
         "properties": {
           "lenders": {
@@ -4697,31 +4874,6 @@
           "amount"
         ],
         "title": "ScheduledInstallment"
-      },
-      "TopicBreakdownItem": {
-        "properties": {
-          "topic_name": {
-            "type": "string",
-            "title": "Topic Name"
-          },
-          "count": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Count"
-          },
-          "total": {
-            "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Total"
-          }
-        },
-        "type": "object",
-        "required": [
-          "topic_name",
-          "count",
-          "total"
-        ],
-        "title": "TopicBreakdownItem"
       },
       "TopicRef": {
         "properties": {

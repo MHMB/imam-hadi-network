@@ -35,7 +35,7 @@ export default function LiaisonsPage() {
       {rows.data && rows.data.length === 0 && <EmptyState />}
       <FormError message={link.error instanceof ApiError ? link.error.message : undefined} />
       {rows.data && rows.data.length > 0 && (
-        <Card className="overflow-x-auto p-0">
+        <Card className="table-wrap p-0">
           <table className="min-w-full text-sm">
             <thead className="bg-slate-50 text-slate-600">
               <tr>

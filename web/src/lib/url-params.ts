@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 type ParamValue = string | number | null | undefined;
 
@@ -11,8 +11,6 @@ type ParamValue = string | number | null | undefined;
  */
 export function useUrlParams() {
   const search = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
 
   const str = (key: string): string => search.get(key) ?? "";
   const num = (key: string): number | "" => {
@@ -21,13 +19,15 @@ export function useUrlParams() {
   };
 
   const set = (patch: Record<string, ParamValue>) => {
-    const next = new URLSearchParams(search.toString());
+    // Read the live URL: a delayed search must not undo a filter set meanwhile.
+    const next = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(patch)) {
       if (v === null || v === undefined || v === "") next.delete(k);
       else next.set(k, String(v));
     }
     const qs = next.toString();
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    // Next keeps useSearchParams in step with replaceState, without a navigation.
+    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
   };
 
   return { str, num, set };

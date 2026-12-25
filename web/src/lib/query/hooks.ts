@@ -82,10 +82,12 @@ export function useOverdueInstallments(params: Parameters<typeof api.overdueInst
   });
 }
 
-export function useMonthlyAnalytics(year?: number, month?: number) {
+/** Runs only once both ends of the range are chosen. */
+export function useReport(from: string, to: string) {
   return useQuery({
-    queryKey: ["analytics", "monthly", year ?? null, month ?? null],
-    queryFn: () => api.monthlyAnalytics({ year, month }),
+    queryKey: ["analytics", "report", from, to],
+    queryFn: () => api.report({ date_from: from, date_to: to }),
+    enabled: from !== "" && to !== "" && from <= to,
   });
 }
 

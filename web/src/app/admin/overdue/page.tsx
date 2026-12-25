@@ -5,10 +5,11 @@ import { Suspense, useMemo } from "react";
 
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { FilterBar, FilterSelect } from "@/components/ui/filters";
+import { FilterBar, FilterNumber, FilterSelect } from "@/components/ui/filters";
 import { JalaliDatePicker } from "@/components/ui/JalaliDatePicker";
 import { NoteBadge } from "@/components/ui/NoteBadge";
 import { Pagination } from "@/components/ui/Pagination";
+import { type SortDir, SortableTh } from "@/components/ui/SortableTh";
 import { EmptyState, ErrorState, Loading } from "@/components/ui/States";
 import { fmtJalaliDate, fmtMoneyMT, toPersianDigits } from "@/lib/format";
 import { messages } from "@/lib/i18n";
@@ -16,7 +17,8 @@ import { useKpi, useOverdueInstallments } from "@/lib/query/hooks";
 import { useUrlParams } from "@/lib/url-params";
 
 const PAGE_SIZE = 50;
-const THRESHOLDS = [0, 30, 60, 90, 300, 600] as const;
+type SortKey = "days" | "due" | "amount" | "loan_number";
+const SORT_KEYS: readonly SortKey[] = ["days", "due", "amount", "loan_number"];
 
 export default function AdminOverduePage() {
   return (
@@ -28,10 +30,14 @@ export default function AdminOverduePage() {
 
 function OverdueInner() {
   const url = useUrlParams();
-  const minDays = url.num("days") || 0;
+  const minDays = url.num("days");
   const year = url.num("year");
   const dueFrom = url.str("from");
   const dueTo = url.str("to");
+  const sortParam = url.str("sort") as SortKey;
+  // Longest overdue first unless the viewer picks another sort.
+  const sortKey: SortKey = SORT_KEYS.includes(sortParam) ? sortParam : "days";
+  const sortDir: SortDir = url.str("dir") === "asc" ? "asc" : "desc";
   const page = url.num("page") || 1;
   const setFilter = (patch: Record<string, string | number | null>) =>
     url.set({ ...patch, page: null });
@@ -43,13 +49,21 @@ function OverdueInner() {
   );
 
   const { data, isLoading, isError } = useOverdueInstallments({
-    min_days_overdue: minDays,
+    min_days_overdue: minDays === "" ? undefined : minDays,
     year: year === "" ? undefined : year,
     due_from: dueFrom || undefined,
     due_to: dueTo || undefined,
+    sort: sortKey,
+    sort_dir: sortDir,
     page,
     page_size: PAGE_SIZE,
   });
+
+  const onSort = (key: SortKey) =>
+    setFilter({ sort: key, dir: key === sortKey && sortDir === "desc" ? "asc" : "desc" });
+  const th = (label: string, key: SortKey) => (
+    <SortableTh label={label} sortKey={key} active={sortKey} dir={sortDir} onSort={onSort} />
+  );
 
   return (
     <section className="space-y-4">
@@ -75,14 +89,13 @@ function OverdueInner() {
             value={dueTo}
             onChange={(v) => setFilter({ to: v })}
           />
-          <FilterSelect
-            label={messages.daysOverdue}
-            value={String(minDays)}
-            onChange={(v) => setFilter({ days: v === "0" ? null : v })}
-            options={THRESHOLDS.map((t) => ({
-              value: String(t),
-              label: t === 0 ? messages.allItems : `+${toPersianDigits(t)} ${messages.days}`,
-            }))}
+          <FilterNumber
+            label={messages.minDaysOverdue}
+            unit={messages.days}
+            value={minDays}
+            max={10000}
+            placeholder="۳۰"
+            onChange={(v) => setFilter({ days: v })}
           />
         </FilterBar>
         {data && (
@@ -133,16 +146,16 @@ function OverdueInner() {
             ))}
           </ul>
           {/* Desktop table */}
-          <Card className="hidden p-0 md:block">
+          <Card className="table-wrap hidden p-0 md:block">
             <table className="min-w-full text-sm">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
-                  <th className="px-4 py-2 text-start font-medium">{messages.loanNumber}</th>
+                  {th(messages.loanNumber, "loan_number")}
                   <th className="px-4 py-2 text-start font-medium">{messages.borrower}</th>
                   <th className="px-4 py-2 text-start font-medium">{messages.lender}</th>
-                  <th className="px-4 py-2 text-start font-medium">{messages.dueDate}</th>
-                  <th className="px-4 py-2 text-start font-medium">{messages.loanTotal}</th>
-                  <th className="px-4 py-2 text-start font-medium">{messages.daysOverdue}</th>
+                  {th(messages.dueDate, "due")}
+                  {th(messages.amount, "amount")}
+                  {th(messages.daysOverdue, "days")}
                   <th className="px-4 py-2 text-start font-medium">{messages.guarantorLoan}</th>
                 </tr>
               </thead>

@@ -298,15 +298,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/analytics/monthly": {
+    "/api/analytics/report": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Monthly analytics (default = previous completed Jalali month) */
-        get: operations["monthly_api_analytics_monthly_get"];
+        /** Loans, people and amounts in a Jalali date range */
+        get: operations["report_api_analytics_report_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -714,32 +714,6 @@ export interface components {
          * @enum {string}
          */
         InstallmentStatus: "paid" | "unpaid";
-        /** InstallmentsDueByDay */
-        InstallmentsDueByDay: {
-            /** Day */
-            day: number;
-            /** Count */
-            count: number;
-            /** Paid Amount */
-            paid_amount: string;
-            /** Unpaid Amount */
-            unpaid_amount: string;
-        };
-        /** InstallmentsDueSummary */
-        InstallmentsDueSummary: {
-            /** Count */
-            count: number;
-            /** Amount Total */
-            amount_total: string;
-            /** Amount Paid */
-            amount_paid: string;
-            /** Amount Unpaid */
-            amount_unpaid: string;
-            /** Payment Rate Pct */
-            payment_rate_pct: number;
-            /** By Day */
-            by_day: components["schemas"]["InstallmentsDueByDay"][];
-        };
         /**
          * IssueCategory
          * @description Categorical type of an importer ``DataIssue``.
@@ -1016,34 +990,6 @@ export interface components {
             /** Role */
             role: string;
         };
-        /** MonthlyAnalyticsResponse */
-        MonthlyAnalyticsResponse: {
-            period: components["schemas"]["MonthlyPeriod"];
-            new_loans: components["schemas"]["NewLoansSummary"];
-            installments_due: components["schemas"]["InstallmentsDueSummary"];
-            /** New Loans By Topic */
-            new_loans_by_topic: components["schemas"]["TopicBreakdownItem"][];
-            /** Top Borrowers */
-            top_borrowers: components["schemas"]["PersonAmountItem"][];
-            /** Top Lenders */
-            top_lenders: components["schemas"]["PersonAmountItem"][];
-        };
-        /** MonthlyPeriod */
-        MonthlyPeriod: {
-            /** Persian Year */
-            persian_year: number;
-            /** Persian Month */
-            persian_month: number;
-            /** Label Fa */
-            label_fa: string;
-        };
-        /** NewLoansSummary */
-        NewLoansSummary: {
-            /** Count */
-            count: number;
-            /** Total Amount */
-            total_amount: string;
-        };
         /**
          * OverdueInstallmentItem
          * @description One overdue installment, fully denormalized for table display.
@@ -1189,15 +1135,6 @@ export interface components {
         PaymentPreviewRequest: {
             /** Amount */
             amount: number | string;
-        };
-        /** PersonAmountItem */
-        PersonAmountItem: {
-            /** Person Id */
-            person_id: number;
-            /** Full Name */
-            full_name: string;
-            /** Total */
-            total: string;
         };
         /** PersonCreate */
         PersonCreate: {
@@ -1402,6 +1339,167 @@ export interface components {
          * @enum {string}
          */
         Platform: "telegram" | "bale" | "eitaa" | "whatsapp" | "rubika" | "phone" | "in_person";
+        /** ReportBucket */
+        ReportBucket: {
+            /** Label Fa */
+            label_fa: string;
+            /**
+             * Loans
+             * @default 0
+             */
+            loans: number;
+            /**
+             * Borrowers
+             * @default 0
+             */
+            borrowers: number;
+            /**
+             * Lenders
+             * @default 0
+             */
+            lenders: number;
+            /**
+             * Amount
+             * @default 0
+             */
+            amount: string;
+            /**
+             * Due Paid
+             * @default 0
+             */
+            due_paid: string;
+            /**
+             * Due Unpaid
+             * @default 0
+             */
+            due_unpaid: string;
+        };
+        /**
+         * ReportDue
+         * @description Lender-side installments falling due inside the range.
+         */
+        ReportDue: {
+            /** Count */
+            count: number;
+            /** Amount Total */
+            amount_total: string;
+            /** Amount Paid */
+            amount_paid: string;
+            /** Amount Unpaid */
+            amount_unpaid: string;
+            /** Payment Rate Pct */
+            payment_rate_pct: number;
+        };
+        /** ReportLoan */
+        ReportLoan: {
+            /** Id */
+            id: number;
+            /** Loan Number */
+            loan_number: string;
+            /** Channel Number */
+            channel_number: string | null;
+            /** Persian Year */
+            persian_year: number;
+            /** Date */
+            date: [
+                number,
+                number,
+                number
+            ];
+            /** Approximate */
+            approximate: boolean;
+            /** Topic Name */
+            topic_name: string;
+            /** Borrowers */
+            borrowers: components["schemas"]["ReportPersonRef"][];
+            /** Lenders */
+            lenders: components["schemas"]["ReportPersonRef"][];
+            /** Total */
+            total: string;
+        };
+        /** ReportPerson */
+        ReportPerson: {
+            /** Id */
+            id: number;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Borrowed Loans
+             * @default 0
+             */
+            borrowed_loans: number;
+            /**
+             * Borrowed Amount
+             * @default 0
+             */
+            borrowed_amount: string;
+            /**
+             * Lent Loans
+             * @default 0
+             */
+            lent_loans: number;
+            /**
+             * Lent Amount
+             * @default 0
+             */
+            lent_amount: string;
+        };
+        /** ReportPersonRef */
+        ReportPersonRef: {
+            /** Id */
+            id: number;
+            /** Full Name */
+            full_name: string;
+        };
+        /**
+         * ReportResponse
+         * @description Loans given in a Jalali date range, by time and topic, with the full lists.
+         */
+        ReportResponse: {
+            /**
+             * Bucket
+             * @enum {string}
+             */
+            bucket: "day" | "month" | "season";
+            totals: components["schemas"]["ReportTotals"];
+            due: components["schemas"]["ReportDue"];
+            /** Buckets */
+            buckets: components["schemas"]["ReportBucket"][];
+            /** Topics */
+            topics: components["schemas"]["ReportTopic"][];
+            /** Loans */
+            loans: components["schemas"]["ReportLoan"][];
+            /** People */
+            people: components["schemas"]["ReportPerson"][];
+        };
+        /** ReportTopic */
+        ReportTopic: {
+            /** Topic Name */
+            topic_name: string;
+            /** Loans */
+            loans: number;
+            /** Borrowers */
+            borrowers: number;
+            /** Lenders */
+            lenders: number;
+            /** Amount */
+            amount: string;
+        };
+        /** ReportTotals */
+        ReportTotals: {
+            /** Loans */
+            loans: number;
+            /** Borrowers */
+            borrowers: number;
+            /** Lenders */
+            lenders: number;
+            /** People */
+            people: number;
+            /** Amount */
+            amount: string;
+            /** Approximate */
+            approximate: number;
+        };
         /** ScheduleEdit */
         ScheduleEdit: {
             /** Lenders */
@@ -1454,15 +1552,6 @@ export interface components {
             day: number;
             /** Amount */
             amount: string;
-        };
-        /** TopicBreakdownItem */
-        TopicBreakdownItem: {
-            /** Topic Name */
-            topic_name: string;
-            /** Count */
-            count: number;
-            /** Total */
-            total: string;
         };
         /** TopicRef */
         TopicRef: {
@@ -1853,6 +1942,8 @@ export interface operations {
                 due_from?: string | null;
                 /** @description Jalali YYYY-MM-DD */
                 due_to?: string | null;
+                sort?: string;
+                sort_dir?: string;
                 page?: number;
                 page_size?: number;
             };
@@ -2240,11 +2331,13 @@ export interface operations {
             };
         };
     };
-    monthly_api_analytics_monthly_get: {
+    report_api_analytics_report_get: {
         parameters: {
-            query?: {
-                year?: number | null;
-                month?: number | null;
+            query: {
+                /** @description Jalali YYYY-MM-DD, inclusive */
+                date_from: string;
+                /** @description Jalali YYYY-MM-DD, inclusive */
+                date_to: string;
             };
             header?: never;
             path?: never;
@@ -2258,7 +2351,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MonthlyAnalyticsResponse"];
+                    "application/json": components["schemas"]["ReportResponse"];
                 };
             };
             /** @description Validation Error */

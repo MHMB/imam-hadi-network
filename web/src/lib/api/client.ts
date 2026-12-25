@@ -27,7 +27,7 @@ export type ImportListItem = Schemas["ImportListItem"];
 export type ImportDetailResponse = Schemas["ImportDetailResponse"];
 export type OverdueInstallmentItem = Schemas["OverdueInstallmentItem"];
 export type PageOfOverdueInstallmentItem = Schemas["Page_OverdueInstallmentItem_"];
-export type MonthlyAnalyticsResponse = Schemas["MonthlyAnalyticsResponse"];
+export type ReportResponse = Schemas["ReportResponse"];
 export type CirculationResponse = Schemas["CirculationResponse"];
 export type CirculationMonth = Schemas["CirculationMonth"];
 export type AuditEntry = Schemas["AuditEntry"];
@@ -198,13 +198,16 @@ export const api = {
       /** Jalali YYYY-MM-DD, inclusive */
       due_from?: string;
       due_to?: string;
+      sort?: "days" | "due" | "amount" | "loan_number";
+      sort_dir?: "asc" | "desc";
       page?: number;
       page_size?: number;
     } = {},
   ) => getJson<PageOfOverdueInstallmentItem>(`/installments/overdue${qs(params)}`),
 
-  monthlyAnalytics: (params: { year?: number; month?: number } = {}) =>
-    getJson<MonthlyAnalyticsResponse>(`/analytics/monthly${qs(params)}`),
+  /** Loans, people and amounts between two Jalali dates (YYYY-MM-DD, inclusive). */
+  report: (params: { date_from: string; date_to: string }) =>
+    getJson<ReportResponse>(`/analytics/report${qs(params)}`),
 
   circulation: () => getJson<CirculationResponse>("/analytics/circulation"),
 

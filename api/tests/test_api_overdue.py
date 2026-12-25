@@ -218,3 +218,32 @@ async def test_overdue_keeps_loans_without_borrower(seeded_client: AsyncClient) 
     orphan = [it for it in listing["items"] if it["loan_id"] == loan_id]
     assert orphan
     assert all(it["borrower"] is None for it in orphan)
+
+
+async def test_overdue_sorts_by_any_column_and_defaults_to_days(
+    seeded_client: AsyncClient,
+) -> None:
+    async def items(**params: str) -> list[dict[str, object]]:
+        r = await seeded_client.get(
+            "/api/installments/overdue", params={"page_size": "500", **params}
+        )
+        assert r.status_code == 200
+        return list(r.json()["items"])
+
+    default = [i["days_overdue"] for i in await items()]
+    assert len(set(default)) > 1
+    assert default == sorted(default, reverse=True)  # type: ignore[type-var]
+
+    amounts = [float(str(i["amount"])) for i in await items(sort="amount", sort_dir="asc")]
+    assert amounts == sorted(amounts)
+    # Numeric, not text: 999 comes before 1000.
+    numbers = [int(str(i["loan_number"])) for i in await items(sort="loan_number", sort_dir="asc")]
+    assert numbers == sorted(numbers)
+    due = [
+        (i["due_persian_year"], i["due_persian_month"], i["due_day_of_month"])
+        for i in await items(sort="due", sort_dir="asc")
+    ]
+    assert due == sorted(due)  # type: ignore[type-var]
+
+    r = await seeded_client.get("/api/installments/overdue", params={"sort": "nope"})
+    assert r.status_code == 422
