@@ -1,7 +1,7 @@
 "use client";
 
 import jalaali from "jalaali-js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { toPersianDigits } from "@/lib/format";
 import { JALALI_MONTHS, messages } from "@/lib/i18n";
@@ -48,6 +48,32 @@ export function JalaliDatePicker({
     jm: selected?.jm ?? today.jm,
   }));
   const root = useRef<HTMLDivElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+
+  // Fixed to the screen, not to the parent: a short dialog would cut the calendar off.
+  // Below the button when it fits, else above, else as low as the screen allows.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const p = popup.current;
+      const b = root.current?.getBoundingClientRect();
+      if (!p || !b) return;
+      const [w, h, gap] = [p.offsetWidth, p.offsetHeight, 8];
+      const { clientWidth: vw, clientHeight: vh } = document.documentElement;
+      const below = b.bottom + 4;
+      const above = b.top - 4 - h;
+      const top = below + h + gap <= vh ? below : above >= gap ? above : vh - h - gap;
+      p.style.top = `${Math.max(gap, top)}px`;
+      p.style.left = `${Math.max(gap, Math.min(b.right - w, vw - w - gap))}px`;
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open, view]);
 
   // Close when clicking anywhere outside the control.
   useEffect(() => {
@@ -76,7 +102,10 @@ export function JalaliDatePicker({
       ref={root}
       className="relative inline-flex"
       onKeyDown={(e) => {
-        if (e.key === "Escape") setOpen(false);
+        if (e.key === "Escape" && open) {
+          e.preventDefault(); // close the calendar only, not the dialog around it
+          setOpen(false);
+        }
       }}
     >
       <button
@@ -117,9 +146,10 @@ export function JalaliDatePicker({
 
       {open && (
         <div
+          ref={popup}
           role="dialog"
           aria-label={label}
-          className="absolute start-0 top-full z-30 mt-1 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+          className="fixed z-50 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
         >
           <div className="mb-2 flex items-center justify-between">
             <button

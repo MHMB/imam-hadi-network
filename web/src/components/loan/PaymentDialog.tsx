@@ -1,11 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { ReceiptPicker, uploadReceipts } from "@/components/loan/Receipts";
 import { Button, Dialog, Field, FormError, MoneyInput, TextInput } from "@/components/ui/form";
 import { JalaliDatePicker, formatJalaliValue, parseJalali } from "@/components/ui/JalaliDatePicker";
 import { ApiError, type LoanDetailResponse, type PaymentPreview, api } from "@/lib/api/client";
+import { useClientKey } from "@/lib/client-key";
 import { fmtMoneyMT, fmtNumber, toPersianDigits } from "@/lib/format";
 import { JALALI_MONTHS, messages } from "@/lib/i18n";
 import { todayJalali } from "@/lib/jalali";
@@ -62,6 +65,9 @@ export function PaymentDialog({
   onClose: () => void;
 }) {
   const loanId = Number((loan.loan as Record<string, unknown>).id);
+  const clientKey = useClientKey();
+  const loanHref = `/loans/${loanId}`;
+  const onLoanPage = usePathname() === loanHref;
   const open = useMemo(() => openInstallments(loan), [loan]);
   const t = todayJalali();
   const [mode, setMode] = useState<PayMode>("pick");
@@ -128,12 +134,16 @@ export function PaymentDialog({
 
   const save = useWrite(async () => {
     const d = parseJalali(paid)!;
-    const payments = await api.createPayment(loanId, {
+    const payment = {
       amount: effectiveAmount,
       paid: { year: d.jy, month: d.jm, day: d.jd },
       note: note || null,
       allocations,
       confirm_credit: confirmCredit,
+    };
+    const payments = await api.createPayment(loanId, {
+      ...payment,
+      client_key: clientKey(payment),
     });
     // The payment is recorded from here on (newest first in the answer): a failed
     // receipt must not look like a failed payment, or it would be entered twice.
@@ -174,6 +184,14 @@ export function PaymentDialog({
         </>
       }
     >
+      {!onLoanPage && (
+        <Link
+          href={loanHref}
+          className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+        >
+          {messages.viewLoan}
+        </Link>
+      )}
       {failedReceipts > 0 ? (
         <p
           role="alert"

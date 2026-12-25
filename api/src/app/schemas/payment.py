@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -40,6 +41,8 @@ class PaymentCreate(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
     allocations: list[AllocationIn] | None = None
     """``None`` = follow the schedule (oldest due first).  Given = the admin's split."""
+    client_key: UUID | None = None
+    """Same key = same save: a repeat does not record the money again."""
     confirm_credit: bool = False
     """Must be true when part of the amount is not allocated (kept as the borrower's credit)."""
 

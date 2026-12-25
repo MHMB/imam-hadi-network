@@ -10,8 +10,10 @@ import {
   MainGuarantorField,
   chainIds,
 } from "@/components/loan/GuaranteeFields";
+import { MissingList } from "@/components/loan/MissingList";
 import { ReceiptPicker, uploadReceipts } from "@/components/loan/Receipts";
 import { ScheduleGrid } from "@/components/loan/ScheduleGrid";
+import { TopicSelect } from "@/components/loan/TopicSelect";
 import { PersonPicker } from "@/components/person/PersonPicker";
 import { Card } from "@/components/ui/Card";
 import {
@@ -28,10 +30,11 @@ import { JalaliDatePicker, formatJalaliValue, parseJalali } from "@/components/u
 import type { PickedPerson } from "@/components/ui/PersonCombobox";
 import { PLATFORMS, platformLabel } from "@/components/ui/PlatformIcon";
 import { ApiError, type Platform, api } from "@/lib/api/client";
+import { useClientKey } from "@/lib/client-key";
 import { fmtMoneyMT, toPersianDigits } from "@/lib/format";
 import { messages } from "@/lib/i18n";
 import { todayJalali } from "@/lib/jalali";
-import { useTopics, useWrite } from "@/lib/query/hooks";
+import { useWrite } from "@/lib/query/hooks";
 import { type GridLender, gridOk, sumMilli } from "@/lib/schedule-grid";
 
 type LenderRow = { key: number; person: PickedPerson | null; amount: string };
@@ -39,7 +42,7 @@ type Mode = "equal" | "alternate";
 
 export default function NewLoanPage() {
   const router = useRouter();
-  const topics = useTopics();
+  const clientKey = useClientKey();
   const today = todayJalali();
   const nextMonth = today.jm === 12 ? { y: today.jy + 1, m: 1 } : { y: today.jy, m: today.jm + 1 };
 
@@ -60,7 +63,6 @@ export default function NewLoanPage() {
   const [flagged, setFlagged] = useState(false);
 
   const total = sumMilli(lenders.map((l) => l.amount)) / 1000;
-  const lendersReady = lenders.every((l) => l.person && Number(l.amount) > 0);
 
   const preview = useWrite(() => {
     const fd = parseJalali(firstDue);
@@ -73,7 +75,7 @@ export default function NewLoanPage() {
   });
   const create = useWrite(async () => {
     const iss = parseJalali(issued);
-    const { id } = await api.createLoan({
+    const loan = {
       borrower_id: borrower!.id,
       topic_id: Number(topicId),
       lenders: (schedule ?? []).map((g) => ({
@@ -93,7 +95,8 @@ export default function NewLoanPage() {
       source_platform: platform || null,
       description: note || null,
       note_flagged: flagged,
-    });
+    };
+    const { id } = await api.createLoan({ ...loan, client_key: clientKey(loan) });
     // The loan exists from here on: a failed receipt must not look like a failed loan.
     return { id, failed: (await uploadReceipts(id, receipts)).length };
   });
@@ -122,7 +125,21 @@ export default function NewLoanPage() {
       preview.reset();
     };
   const setLendersAndReset = andReset(setLenders);
-  const scheduleOk = schedule !== null && gridOk(schedule);
+  const words = (xs: (string | false)[]) => xs.filter((x): x is string => x !== false);
+  const missingForSchedule = words([
+    lenders.some((l) => !l.person) && messages.missingLender,
+    lenders.some((l) => !(Number(l.amount) > 0)) && messages.missingLenderAmount,
+    !(Number(months) > 0) && messages.missingMonths,
+    !firstDue && messages.missingFirstDue,
+  ]);
+  const missing = words([
+    !borrower && messages.missingBorrower,
+    !topicId && messages.missingTopic,
+    ...missingForSchedule,
+    missingForSchedule.length === 0 && schedule === null && messages.missingSchedule,
+    schedule !== null && !gridOk(schedule) && messages.missingGrid,
+    chain.some((r) => !r.person) && messages.missingIntermediary,
+  ]);
 
   return (
     <section className="space-y-6">
@@ -146,18 +163,7 @@ export default function NewLoanPage() {
               />
             )}
           </Field>
-          <Field label={messages.topic} required error={err?.fields.topic_id}>
-            {(a) => (
-              <Select {...a} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
-                <option value="">—</option>
-                {topics.data?.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
+          <TopicSelect value={topicId} onChange={setTopicId} error={err?.fields.topic_id} />
           <Field label={messages.channelNumber} error={err?.fields.channel_number}>
             {(a) => (
               <TextInput
@@ -275,12 +281,15 @@ export default function NewLoanPage() {
           </div>
           <Button
             variant="primary"
-            disabled={!lendersReady || !Number(months) || !firstDue || preview.isPending}
+            disabled={missingForSchedule.length > 0 || preview.isPending}
             onClick={buildSchedule}
           >
             {messages.buildSchedule}
           </Button>
         </div>
+        {schedule === null && (
+          <MissingList title={messages.beforeSchedule} items={missingForSchedule} />
+        )}
         <FormError
           message={previewErr && !previewErr.fields.months ? previewErr.message : undefined}
         />
@@ -354,6 +363,7 @@ export default function NewLoanPage() {
           </Link>
         </div>
       )}
+      <MissingList title={messages.beforeSaving} items={missing} />
       <div className="flex justify-end gap-2">
         <Link
           href="/loans"
@@ -363,7 +373,7 @@ export default function NewLoanPage() {
         </Link>
         <Button
           variant="primary"
-          disabled={!borrower || !topicId || !scheduleOk || create.isPending || create.isSuccess}
+          disabled={missing.length > 0 || create.isPending || create.isSuccess}
           onClick={() =>
             create.mutate(undefined, {
               onSuccess: (r) => {
@@ -372,7 +382,7 @@ export default function NewLoanPage() {
             })
           }
         >
-          {create.isPending ? messages.saving : messages.createLoan}
+          {create.isPending || create.isSuccess ? messages.saving : messages.createLoan}
         </Button>
       </div>
     </section>

@@ -1370,6 +1370,45 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "topics"
+        ],
+        "summary": "Add a loan topic (returns the existing one when the name is taken)",
+        "operationId": "topic_create_api_topics_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/imports": {
@@ -3125,6 +3164,18 @@
             "minItems": 1,
             "title": "Lenders"
           },
+          "client_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Key"
+          },
           "persian_year": {
             "anyOf": [
               {
@@ -3904,6 +3955,18 @@
               }
             ],
             "title": "Allocations"
+          },
+          "client_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Key"
           },
           "confirm_credit": {
             "type": "boolean",
@@ -5284,6 +5347,20 @@
           "amount"
         ],
         "title": "ScheduledInstallment"
+      },
+      "TopicCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TopicCreate"
       },
       "TopicRef": {
         "properties": {

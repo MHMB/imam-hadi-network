@@ -7,6 +7,8 @@
  * response shape automatically.
  */
 
+import { messages } from "@/lib/i18n";
+
 import type { components, paths } from "./schema";
 
 export type Schemas = components["schemas"];
@@ -86,7 +88,8 @@ async function toApiError(res: Response, path: string): Promise<ApiError> {
       if (d.type) codes[key] ??= d.type;
     }
   }
-  return new ApiError(res.status, path, Object.values(fields)[0], fields, codes);
+  const text = Object.values(fields)[0] ?? (res.status >= 500 ? messages.errorGeneric : undefined);
+  return new ApiError(res.status, path, text, fields, codes);
 }
 
 async function sendJson<T>(
@@ -99,6 +102,9 @@ async function sendJson<T>(
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
+  }).catch(() => {
+    // No answer at all: forms only show ApiErrors, so say it as one.
+    throw new ApiError(0, path, messages.errorGeneric);
   });
   if (!res.ok) throw await toApiError(res, path);
   return (await res.json()) as T;
@@ -229,6 +235,7 @@ export const api = {
   linkLiaison: (body: Schemas["LiaisonLink"]) => sendJson<LiaisonRow[]>("PUT", "/liaisons", body),
   schedulePreview: (body: SchedulePreviewRequest) =>
     sendJson<SchedulePreview>("POST", "/loans/schedule-preview", body),
+  createTopic: (name: string) => sendJson<Schemas["CreatedResponse"]>("POST", "/topics", { name }),
   createLoan: (body: LoanCreate) => sendJson<Schemas["CreatedResponse"]>("POST", "/loans", body),
   updateLoan: (id: number, body: LoanUpdate) =>
     sendJson<LoanDetailResponse>("PATCH", `/loans/${id}`, body),

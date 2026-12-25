@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
@@ -255,3 +257,38 @@ def test_split_still_exact_for_odd_amounts() -> None:
     (a, b) = _alternate(["1", "0.1"], 7)
     assert sum(i.amount for i in a.installments) == Decimal("1")
     assert sum(i.amount for i in b.installments) == Decimal("0.1")
+
+
+@pytest.mark.asyncio
+async def test_the_same_save_sent_twice_is_stored_once(seeded_client: AsyncClient) -> None:
+    c = seeded_client
+    borrower, lender = await _people(c, 2)
+    body = await _body(c, borrower, lender, client_key=str(uuid4()))
+    # At the same moment, then again later.
+    a, b = await asyncio.gather(c.post("/api/loans", json=body), c.post("/api/loans", json=body))
+    loan_id = await _create(c, body)
+    assert (a.status_code, a.json()["id"], b.json()["id"]) == (201, loan_id, loan_id)
+    assert await _create(c, {**body, "client_key": str(uuid4())}) != loan_id
+
+    pay = {
+        "amount": "1",
+        "paid": {"year": 1405, "month": 9, "day": 1},
+        "client_key": str(uuid4()),
+    }
+    url = f"/api/loans/{loan_id}/payments"
+    await asyncio.gather(c.post(url, json=pay), c.post(url, json=pay))
+    r = await c.post(url, json=pay)
+    assert (r.status_code, len(r.json())) == (201, 1)
+    assert Decimal(str((await c.get(f"/api/loans/{loan_id}")).json()["totals"]["paid"])) == 1
+
+
+@pytest.mark.asyncio
+async def test_new_topic(seeded_client: AsyncClient) -> None:
+    c = seeded_client
+    r = await c.post("/api/topics", json={"name": "  خرید   دوچرخه "})
+    assert r.status_code == 201, r.text
+    topics = {t["id"]: t["name"] for t in (await c.get("/api/topics")).json()}
+    assert topics[r.json()["id"]] == "خرید دوچرخه"
+    again = await c.post("/api/topics", json={"name": "خرید دوچرخه"})
+    assert again.json() == r.json()
+    assert _field(await c.post("/api/topics", json={"name": "  "})) == "name"

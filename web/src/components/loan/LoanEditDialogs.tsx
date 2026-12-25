@@ -10,6 +10,7 @@ import {
   toChain,
 } from "@/components/loan/GuaranteeFields";
 import { ScheduleGrid } from "@/components/loan/ScheduleGrid";
+import { TopicSelect } from "@/components/loan/TopicSelect";
 import {
   Button,
   Dialog,
@@ -25,7 +26,7 @@ import { PLATFORMS, platformLabel } from "@/components/ui/PlatformIcon";
 import { ApiError, type LoanDetailResponse, type Platform, api } from "@/lib/api/client";
 import { fmtJalaliDate, fmtMoneyMT, toPersianDigits } from "@/lib/format";
 import { messages } from "@/lib/i18n";
-import { usePayments, useTopics, useWrite } from "@/lib/query/hooks";
+import { usePayments, useWrite } from "@/lib/query/hooks";
 import { type GridLender, gridOk } from "@/lib/schedule-grid";
 
 type LoanFields = {
@@ -50,7 +51,6 @@ export function EditLoanDialog({
   onClose: () => void;
 }) {
   const f = loanFields(detail);
-  const topics = useTopics();
   const [topicId, setTopicId] = useState(String(detail.topic.id));
   const [guarantor, setGuarantor] = useState<PickedPerson | null>(detail.guarantor ?? null);
   const [chain, setChain] = useState<ChainRow[]>(() => toChain(detail.intermediaries));
@@ -83,7 +83,7 @@ export function EditLoanDialog({
           <Button onClick={onClose}>{messages.cancel}</Button>
           <Button
             variant="primary"
-            disabled={save.isPending}
+            disabled={save.isPending || chain.some((r) => !r.person)}
             onClick={() => save.mutate(undefined, { onSuccess: onClose })}
           >
             {save.isPending ? messages.saving : messages.save}
@@ -91,17 +91,7 @@ export function EditLoanDialog({
         </>
       }
     >
-      <Field label={messages.topic} error={err?.fields.topic_id}>
-        {(a) => (
-          <Select {...a} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
-            {topics.data?.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
+      <TopicSelect value={topicId} onChange={setTopicId} error={err?.fields.topic_id} />
       <Field label={messages.channelNumber} error={err?.fields.channel_number}>
         {(a) => (
           <TextInput
@@ -120,6 +110,11 @@ export function EditLoanDialog({
         error={err?.fields.guarantor_id}
       />
       <IntermediariesField rows={chain} onChange={setChain} errors={err?.fields} />
+      {chain.some((r) => !r.person) && (
+        <p role="status" className="text-xs text-overdue">
+          {messages.missingIntermediary}
+        </p>
+      )}
       <Field label={messages.platform}>
         {(a) => (
           <Select {...a} value={platform} onChange={(e) => setPlatform(e.target.value as Platform)}>

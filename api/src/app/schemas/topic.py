@@ -7,6 +7,10 @@ from decimal import Decimal
 from pydantic import BaseModel, Field
 
 
+class TopicCreate(BaseModel):
+    name: str = Field(max_length=120)
+
+
 class TopicSummary(BaseModel):
     """One row on the Topics page (DESIGN.md §6.2.6)."""
 

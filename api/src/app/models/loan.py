@@ -12,6 +12,7 @@ set on year-1405 rows).  The four guarantor *slots* on a person sit on
 
 from __future__ import annotations
 
+import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -120,6 +121,8 @@ class Loan(Base, TimestampMixin):
     issued_persian_month: Mapped[int | None] = mapped_column(SmallInteger, default=None)
     issued_persian_day: Mapped[int | None] = mapped_column(SmallInteger, default=None)
     """Date the money was paid out (known for loans created in the app)."""
+    client_key: Mapped[uuid.UUID | None] = mapped_column(unique=True, default=None)
+    """Sent by the form: the same save sent twice (slow network) is stored once."""
     created_by: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("app_user.id", ondelete="RESTRICT"), default=None
     )

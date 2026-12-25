@@ -278,7 +278,8 @@ export interface paths {
         /** Loan topics with per-year counts + outstanding */
         get: operations["topics_api_topics_get"];
         put?: never;
-        post?: never;
+        /** Add a loan topic (returns the existing one when the name is taken) */
+        post: operations["topic_create_api_topics_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -954,6 +955,8 @@ export interface components {
             topic_id: number;
             /** Lenders */
             lenders: components["schemas"]["LenderSchedule-Input"][];
+            /** Client Key */
+            client_key?: string | null;
             /** Persian Year */
             persian_year?: number | null;
             issued?: components["schemas"]["JalaliDate"] | null;
@@ -1196,6 +1199,8 @@ export interface components {
             note?: string | null;
             /** Allocations */
             allocations?: components["schemas"]["AllocationIn"][] | null;
+            /** Client Key */
+            client_key?: string | null;
             /**
              * Confirm Credit
              * @default false
@@ -1684,6 +1689,11 @@ export interface components {
             day: number;
             /** Amount */
             amount: string;
+        };
+        /** TopicCreate */
+        TopicCreate: {
+            /** Name */
+            name: string;
         };
         /** TopicRef */
         TopicRef: {
@@ -2440,6 +2450,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopicSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    topic_create_api_topics_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedResponse"];
                 };
             };
             /** @description Validation Error */

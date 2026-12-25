@@ -32,6 +32,7 @@ from pathlib import Path
 from sqlalchemy import delete, select, union
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.importer.models import ParsedInstallment, ParsedLoan, ParsedPerson, ParseResult
 from app.importer.names import canonical_name, placeholder_phone, resolve_key
 from app.models import (
@@ -74,7 +75,11 @@ class AppDataInYears(Exception):
         listed = "، ".join(str(y) for y in years)
         super().__init__(
             f"سال {listed} داده‌ای دارد که در سامانه ثبت شده است؛ بارگذاری این فایل آن را پاک می‌کند. "
-            "برای ادامه، بارگذاری را با تأیید «پاک شدن داده‌های سامانه» تکرار کنید."
+            + (
+                "برای حفظ این داده‌ها، بارگذاری دوبارهٔ اکسل برای این سال بسته است."
+                if settings.import_guard == "refuse"
+                else "برای ادامه، بارگذاری را با تأیید «پاک شدن داده‌های سامانه» تکرار کنید."
+            )
         )
 
 
