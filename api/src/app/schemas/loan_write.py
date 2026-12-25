@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -49,6 +50,8 @@ class LoanCreate(BaseModel):
     borrower_id: int
     topic_id: int
     lenders: list[LenderSchedule] = Field(min_length=1, max_length=200)
+    client_key: UUID | None = None
+    """Same key = same save: the loan already stored under it is returned."""
     persian_year: int | None = Field(default=None, ge=1300, le=1500)
     issued: JalaliDate | None = None
     guarantor_id: int | None = None

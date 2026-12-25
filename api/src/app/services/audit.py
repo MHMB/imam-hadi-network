@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import AppUser, AuditLog, LoanTopic, Payment, Person
 from app.schemas.audit import AuditEntry
 
-_SKIP = {"created_at", "updated_at"}
+_SKIP = {"created_at", "updated_at", "client_key"}
 
 
 def snapshot(obj: Any) -> dict[str, Any]:

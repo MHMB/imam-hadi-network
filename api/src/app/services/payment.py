@@ -18,6 +18,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import cast
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -120,6 +122,19 @@ async def preview_payment(session: AsyncSession, loan_id: int, amount: Decimal) 
     )
 
 
+async def _already_recorded(
+    session: AsyncSession, loan_id: int, key: UUID | None
+) -> Payment | None:
+    if key is None:
+        return None
+    return cast(
+        Payment | None,
+        await session.scalar(
+            select(Payment).where(Payment.client_key == key, Payment.loan_id == loan_id)
+        ),
+    )
+
+
 async def record_payment(
     session: AsyncSession, user: AppUser, loan_id: int, body: PaymentCreate
 ) -> Payment:
@@ -127,6 +142,9 @@ async def record_payment(
     if not is_valid(body.paid.year, body.paid.month, body.paid.day):
         raise FieldError("paid", "تاریخ پرداخت معتبر نیست.")
     open_ = await _installments(session, loan_id, lock=True)
+    # Checked under the row locks, so a repeat waits for the first one to commit.
+    if done := await _already_recorded(session, loan_id, body.client_key):
+        return done
     by_id = {o.inst.id: o for o in open_}
 
     if body.allocations is None:
@@ -176,6 +194,7 @@ async def record_payment(
         credit=credit,
         note=(body.note or "").strip() or None,
         created_by=user.id,
+        client_key=body.client_key,
     )
     session.add(payment)
     await session.flush()

@@ -9,6 +9,7 @@ its live (not voided) allocations in the same transaction.
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from decimal import Decimal
 
@@ -55,6 +56,8 @@ class Payment(Base):
         BigInteger, ForeignKey("app_user.id", ondelete="RESTRICT"), default=None
     )
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    client_key: Mapped[uuid.UUID | None] = mapped_column(unique=True, default=None)
+    """Sent by the form: the same save sent twice (slow network) is stored once."""
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, init=False
     )

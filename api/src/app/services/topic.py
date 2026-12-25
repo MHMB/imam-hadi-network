@@ -5,11 +5,15 @@ from __future__ import annotations
 from decimal import Decimal
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Installment, Loan, LoanParty, LoanTopic
+from app.errors import FieldError
+from app.importer.names import normalize_display
+from app.models import AppUser, Installment, Loan, LoanParty, LoanTopic
 from app.models.enums import InstallmentStatus, LoanPartyRole
 from app.schemas.topic import TopicSummary
+from app.services.audit import record, snapshot
 from app.services.money import REMAINING
 
 
@@ -84,3 +88,29 @@ async def list_topics(
         )
         for row in rows
     ]
+
+
+async def create_topic(session: AsyncSession, user: AppUser, raw_name: str) -> LoanTopic:
+    """Add a topic; the one already there when the name exists."""
+    name = normalize_display(raw_name)
+    if not name:
+        raise FieldError("name", "نام موضوع را وارد کنید.")
+    new_id = await session.scalar(
+        insert(LoanTopic)
+        .values(name=name)
+        .on_conflict_do_nothing(index_elements=[LoanTopic.name])
+        .returning(LoanTopic.id)
+    )
+    topic = (await session.execute(select(LoanTopic).where(LoanTopic.name == name))).scalar_one()
+    if new_id is not None:
+        await record(
+            session,
+            user,
+            action="create",
+            entity="topic",
+            entity_id=topic.id,
+            before=None,
+            after=snapshot(topic),
+        )
+        await session.commit()
+    return topic

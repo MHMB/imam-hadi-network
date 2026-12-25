@@ -223,9 +223,15 @@ async def create_loan(session: AsyncSession, user: AppUser, body: LoanCreate) ->
 
     total = sum((ln.amount for ln in body.lenders), Decimal(0))
     year = body.persian_year or (body.issued.year if body.issued else _today_year())
+    number = await next_loan_number(session)
+    # Checked under the number lock, so a repeat waits for the first one to commit.
+    if body.client_key is not None:
+        done = await session.scalar(select(Loan).where(Loan.client_key == body.client_key))
+        if done is not None:
+            return done
     loan = Loan(
         persian_year=year,
-        loan_number=await next_loan_number(session),
+        loan_number=number,
         total_amount=total,
         topic_id=body.topic_id,
         import_id=None,
@@ -241,6 +247,7 @@ async def create_loan(session: AsyncSession, user: AppUser, body: LoanCreate) ->
         issued_persian_month=body.issued.month if body.issued else None,
         issued_persian_day=body.issued.day if body.issued else None,
         created_by=user.id,
+        client_key=body.client_key,
     )
     session.add(loan)
     await session.flush()

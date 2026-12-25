@@ -60,6 +60,9 @@ services:
       APP_ENV: prod
       UPLOAD_DIR: /uploads
       MAX_UPLOAD_MB: "50"
+      # Staff enter loans and payments here now: an Excel re-import must never
+      # replace a year that holds them.
+      IMPORT_GUARD: refuse
       CORS_ORIGINS: '["https://${PUBLIC_HOST}"]'
     volumes:
       - /opt/imamhadi/uploads:/uploads

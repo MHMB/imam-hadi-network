@@ -77,7 +77,7 @@ export function PersonCombobox({
         aria-expanded={open && settled}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-invalid={invalid || undefined}
+        aria-invalid={invalid || (!open && q.trim() !== "") || undefined}
         aria-describedby={describedBy}
         value={q}
         placeholder={placeholder ?? messages.personSearchPlaceholder}
@@ -99,6 +99,11 @@ export function PersonCombobox({
         }}
         className={`h-10 w-full rounded-lg border bg-white px-3 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900/20 ${invalid ? "border-overdue" : "border-slate-300"}`}
       />
+      {!open && q.trim() !== "" && (
+        <p role="alert" className="mt-1 text-xs text-overdue">
+          {messages.pickFromList}
+        </p>
+      )}
       {open && q.trim() !== "" && (!settled || results.isLoading) && (
         <p
           role="status"
