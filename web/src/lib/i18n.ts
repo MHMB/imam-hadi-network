@@ -111,6 +111,7 @@ export const messages = {
   paymentSavedReceiptsFailed:
     "پرداخت ثبت شد، ولی {n} رسید بارگذاری نشد. دوباره پرداخت ثبت نکنید؛ رسید را از صفحهٔ قرض بارگذاری کنید.",
   openLoan: "رفتن به صفحهٔ قرض",
+  viewLoan: "مشاهدهٔ جزئیات قرض",
   settleDueOf: "تسویهٔ اقساط سررسیدشده ({amount})",
   noDueYet: "قسط سررسیدشده ندارد",
   months: "تعداد ماه",

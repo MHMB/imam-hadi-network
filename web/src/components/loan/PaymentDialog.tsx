@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { ReceiptPicker, uploadReceipts } from "@/components/loan/Receipts";
@@ -64,6 +66,8 @@ export function PaymentDialog({
 }) {
   const loanId = Number((loan.loan as Record<string, unknown>).id);
   const clientKey = useClientKey();
+  const loanHref = `/loans/${loanId}`;
+  const onLoanPage = usePathname() === loanHref;
   const open = useMemo(() => openInstallments(loan), [loan]);
   const t = todayJalali();
   const [mode, setMode] = useState<PayMode>("pick");
@@ -180,6 +184,14 @@ export function PaymentDialog({
         </>
       }
     >
+      {!onLoanPage && (
+        <Link
+          href={loanHref}
+          className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+        >
+          {messages.viewLoan}
+        </Link>
+      )}
       {failedReceipts > 0 ? (
         <p
           role="alert"
