@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -30,6 +31,8 @@ class SchedulePreviewRequest(BaseModel):
     lenders: list[LenderShare] = Field(min_length=1, max_length=200)
     months: int = Field(ge=1, le=60)
     first_due: JalaliDate
+    mode: Literal["equal", "alternate"] = "equal"
+    """``equal`` = everyone is repaid every month; ``alternate`` = one lender per month, in turn."""
 
 
 class LenderSchedule(BaseModel):
@@ -49,6 +52,9 @@ class LoanCreate(BaseModel):
     persian_year: int | None = Field(default=None, ge=1300, le=1500)
     issued: JalaliDate | None = None
     guarantor_id: int | None = None
+    channel_number: str | None = Field(default=None, max_length=32)
+    intermediary_ids: list[int] = Field(default_factory=list, max_length=20)
+    """«ضامن واسط» in order: first = closest to the main guarantor, last = knows the borrower."""
     liaison_person_id: int | None = None
     liaison_label: str | None = Field(default=None, max_length=80)
     source_platform: Platform | None = None
@@ -61,6 +67,9 @@ class LoanUpdate(BaseModel):
 
     topic_id: int | None = None
     guarantor_id: int | None = None
+    channel_number: str | None = Field(default=None, max_length=32)
+    intermediary_ids: list[int] | None = Field(default=None, max_length=20)
+    """Omitted / null = unchanged; a list replaces the whole chain."""
     liaison_person_id: int | None = None
     source_platform: Platform | None = None
     description: str | None = Field(default=None, max_length=4000)

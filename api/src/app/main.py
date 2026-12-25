@@ -29,6 +29,7 @@ from app.routers import loan as loan_router
 from app.routers import overdue as overdue_router
 from app.routers import payment as payment_router
 from app.routers import person as person_router
+from app.routers import receipt as receipt_router
 from app.routers import topic as topic_router
 
 log = get_logger(__name__)
@@ -69,6 +70,7 @@ app.include_router(analytics_router.router)
 app.include_router(audit_router.router)
 app.include_router(liaison_router.router)
 app.include_router(payment_router.router)
+app.include_router(receipt_router.router)
 
 
 @app.get("/api/health", tags=["meta"])

@@ -12,12 +12,21 @@ from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
 import jdatetime
-from sqlalchemy import BigInteger, cast, func, select, text
+from sqlalchemy import BigInteger, cast, delete, exists, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import FieldError
+from app.importer.names import normalize_display
 from app.jalali import add_months, is_valid
-from app.models import AppUser, Installment, Loan, LoanParty, LoanTopic, Person
+from app.models import (
+    AppUser,
+    Installment,
+    Loan,
+    LoanIntermediary,
+    LoanParty,
+    LoanTopic,
+    Person,
+)
 from app.models.enums import InstallmentStatus, LoanOrigin, LoanPartyRole
 from app.schemas.loan_write import (
     JalaliDate,
@@ -31,6 +40,7 @@ from app.schemas.loan_write import (
 from app.services.audit import record, snapshot
 
 STEP = Decimal("0.001")
+_ASCII_DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _LOAN_NUMBER_LOCK = 7_340_001  # pg_advisory_xact_lock key for "next loan number"
 
 
@@ -47,30 +57,37 @@ def split_equal(amount: Decimal, months: int) -> list[Decimal]:
 
 
 def preview_schedule(req: SchedulePreviewRequest) -> SchedulePreview:
-    """Mode «همه متناسب»: every lender is repaid in the same months, pro rata."""
+    """«همه متناسب»: every lender is repaid every month, pro rata.
+    «یک‌درمیان»: one lender per month, taking turns in the order given."""
     fd = req.first_due
     if not is_valid(fd.year, fd.month, fd.day):
         raise FieldError("first_due", "تاریخ اولین قسط معتبر نیست.")
     dates = [add_months(fd.year, fd.month, fd.day, i) for i in range(req.months)]
-    return SchedulePreview(
-        lenders=[
+    step = len(req.lenders) if req.mode == "alternate" else 1
+    if req.months < step:
+        raise FieldError(
+            "months", f"در حالت یک‌درمیان، تعداد ماه باید دست‌کم {step} (تعداد قرض‌دهنده‌ها) باشد."
+        )
+    out = []
+    for i, share in enumerate(req.lenders):
+        turns = dates[i::step] if step > 1 else dates
+        out.append(
             LenderSchedule(
                 person_id=share.person_id,
                 amount=share.amount,
                 installments=[
                     ScheduledInstallment(year=y, month=m, day=d, amount=part)
                     for (y, m, d), part in zip(
-                        dates, split_equal(share.amount, req.months), strict=True
+                        turns, split_equal(share.amount, len(turns)), strict=True
                     )
                 ],
             )
-            for share in req.lenders
-        ]
-    )
+        )
+    return SchedulePreview(lenders=out)
 
 
 def validate_schedule(lenders: Iterable[LenderSchedule]) -> None:
-    """Mode «اولویت‌دار» (or any edited grid): each lender's row sums to their amount."""
+    """Any (possibly edited) grid: each lender's row sums to their amount."""
     seen: set[int] = set()
     for i, ln in enumerate(lenders):
         if ln.person_id in seen:
@@ -97,6 +114,48 @@ async def _require_people(session: AsyncSession, ids: dict[str, int | None]) -> 
     for field, pid in ids.items():
         if pid is not None and pid not in found:
             raise FieldError(field, "این فرد پیدا نشد.")
+
+
+async def _require_council(session: AsyncSession, person_id: int) -> None:
+    """Main guarantors come from «شورای خادمین», once that list has been filled in."""
+    if await session.scalar(select(exists().where(Person.is_council))) and not await session.scalar(
+        select(Person.is_council).where(Person.id == person_id)
+    ):
+        raise FieldError("guarantor_id", "ضامن اصلی باید از اعضای شورای خادمین باشد.")
+
+
+def _check_chain(chain: list[int], borrower_ids: set[int], guarantor_id: int | None) -> None:
+    if len(set(chain)) != len(chain):
+        raise FieldError("intermediary_ids", "یک نفر دو بار به‌عنوان ضامن واسط آمده است.")
+    if borrower_ids & set(chain):
+        raise FieldError("intermediary_ids", "قرض‌گیرنده نمی‌تواند ضامن واسط همین قرض باشد.")
+    if guarantor_id in chain:
+        raise FieldError("intermediary_ids", "ضامن اصلی نمی‌تواند ضامن واسط هم باشد.")
+
+
+async def _chain(session: AsyncSession, loan_id: int) -> list[tuple[int, str]]:
+    """(person id, name) of the loan's intermediaries, in order."""
+    rows = await session.execute(
+        select(Person.id, Person.full_name)
+        .join(LoanIntermediary, LoanIntermediary.person_id == Person.id)
+        .where(LoanIntermediary.loan_id == loan_id)
+        .order_by(LoanIntermediary.position)
+    )
+    return [(pid, name) for pid, name in rows]
+
+
+def _add_chain(session: AsyncSession, loan_id: int, chain: list[int]) -> None:
+    for position, pid in enumerate(chain, start=1):
+        session.add(LoanIntermediary(loan_id=loan_id, position=position, person_id=pid))
+
+
+async def _audit_snapshot(session: AsyncSession, loan: Loan) -> dict[str, Any]:
+    names = [name for _, name in await _chain(session, loan.id)]
+    return {**snapshot(loan), "intermediaries": "، ".join(names) or None}
+
+
+def _channel_number(raw: str | None) -> str | None:
+    return normalize_display(raw).translate(_ASCII_DIGITS) or None
 
 
 async def _require_topic(session: AsyncSession, topic_id: int) -> None:
@@ -132,7 +191,7 @@ async def loan_state(session: AsyncSession, loan: Loan) -> dict[str, Any]:
         .all()
     )
     return {
-        **snapshot(loan),
+        **await _audit_snapshot(session, loan),
         "parties": [snapshot(p) for p in parties],
         "installments": [snapshot(i) for i in insts],
     }
@@ -152,8 +211,12 @@ async def create_loan(session: AsyncSession, user: AppUser, body: LoanCreate) ->
             "guarantor_id": body.guarantor_id,
             "liaison_person_id": body.liaison_person_id,
             **{f"lenders.{i}": pid for i, pid in enumerate(lender_ids)},
+            **{f"intermediary_ids.{i}": pid for i, pid in enumerate(body.intermediary_ids)},
         },
     )
+    if body.guarantor_id is not None:
+        await _require_council(session, body.guarantor_id)
+    _check_chain(body.intermediary_ids, {body.borrower_id}, body.guarantor_id)
     await _require_topic(session, body.topic_id)
     if body.issued and not is_valid(body.issued.year, body.issued.month, body.issued.day):
         raise FieldError("issued", "تاریخ پرداخت قرض معتبر نیست.")
@@ -168,6 +231,7 @@ async def create_loan(session: AsyncSession, user: AppUser, body: LoanCreate) ->
         import_id=None,
         origin=LoanOrigin.app,
         guarantor_id=body.guarantor_id,
+        channel_number=_channel_number(body.channel_number),
         liaison_label=body.liaison_label,
         liaison_person_id=body.liaison_person_id,
         source_platform=body.source_platform,
@@ -180,6 +244,7 @@ async def create_loan(session: AsyncSession, user: AppUser, body: LoanCreate) ->
     )
     session.add(loan)
     await session.flush()
+    _add_chain(session, loan.id, body.intermediary_ids)
     session.add(
         LoanParty(
             loan_id=loan.id,
@@ -235,17 +300,18 @@ def _set_issued(loan: Loan, issued: JalaliDate | None) -> None:
     loan.issued_persian_day = issued.day if issued else None
 
 
-async def update_loan(
-    session: AsyncSession, user: AppUser, loan_id: int, body: LoanUpdate
-) -> Loan | None:
-    loan = await session.get(Loan, loan_id, with_for_update=True)
-    if loan is None:
-        return None
-    before = snapshot(loan)
+async def _update_guarantee(session: AsyncSession, loan: Loan, body: LoanUpdate) -> None:
+    """Check the new main guarantor / chain and replace the chain when one is given.
+    (``update_loan`` itself writes ``guarantor_id``.)"""
     fields = body.model_fields_set
-    await _require_people(
-        session,
-        {f: getattr(body, f) for f in ("guarantor_id", "liaison_person_id") if f in fields},
+    borrower_ids = set(
+        (
+            await session.execute(
+                select(LoanParty.person_id).where(
+                    LoanParty.loan_id == loan.id, LoanParty.role == LoanPartyRole.borrower
+                )
+            )
+        ).scalars()
     )
     # Only a *new* guarantor is checked: legacy rows where guarantor == borrower
     # must stay editable (the dialog resends unchanged fields).
@@ -254,15 +320,41 @@ async def update_loan(
         and body.guarantor_id is not None
         and body.guarantor_id != loan.guarantor_id
     ):
-        borrower_ids = (
-            await session.execute(
-                select(LoanParty.person_id).where(
-                    LoanParty.loan_id == loan.id, LoanParty.role == LoanPartyRole.borrower
-                )
-            )
-        ).scalars()
-        if body.guarantor_id in set(borrower_ids):
+        if body.guarantor_id in borrower_ids:
             raise FieldError("guarantor_id", GUARANTOR_IS_BORROWER)
+        await _require_council(session, body.guarantor_id)
+    chain = body.intermediary_ids
+    if chain is None and "guarantor_id" in fields:
+        chain = [pid for pid, _ in await _chain(session, loan.id)]
+    if chain is not None:
+        _check_chain(
+            chain,
+            borrower_ids,
+            body.guarantor_id if "guarantor_id" in fields else loan.guarantor_id,
+        )
+    if body.intermediary_ids is not None:
+        await session.execute(delete(LoanIntermediary).where(LoanIntermediary.loan_id == loan.id))
+        _add_chain(session, loan.id, body.intermediary_ids)
+
+
+async def update_loan(
+    session: AsyncSession, user: AppUser, loan_id: int, body: LoanUpdate
+) -> Loan | None:
+    loan = await session.get(Loan, loan_id, with_for_update=True)
+    if loan is None:
+        return None
+    before = await _audit_snapshot(session, loan)
+    fields = body.model_fields_set
+    await _require_people(
+        session,
+        {
+            **{f: getattr(body, f) for f in ("guarantor_id", "liaison_person_id") if f in fields},
+            **{f"intermediary_ids.{i}": p for i, p in enumerate(body.intermediary_ids or [])},
+        },
+    )
+    await _update_guarantee(session, loan, body)
+    if "channel_number" in fields:
+        loan.channel_number = _channel_number(body.channel_number)
     if "topic_id" in fields:
         if body.topic_id is None:
             raise FieldError("topic_id", "موضوع لازم است.")
@@ -278,7 +370,7 @@ async def update_loan(
     if "issued" in fields:
         _set_issued(loan, body.issued)
     await session.flush()
-    after = snapshot(loan)
+    after = await _audit_snapshot(session, loan)
     if after != before:
         await record(
             session,

@@ -388,7 +388,7 @@
         "tags": [
           "loans"
         ],
-        "summary": "Generate a pro-rata installment schedule («همه متناسب»)",
+        "summary": "Generate a schedule: everyone every month, or lenders in turn («یک‌درمیان»)",
         "operationId": "schedule_preview_api_loans_schedule_preview_post",
         "requestBody": {
           "content": {
@@ -611,6 +611,106 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LoanDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/loans/{loan_id}/receipts": {
+      "post": {
+        "tags": [
+          "loans"
+        ],
+        "summary": "Attach one receipt (JPEG, PNG, WebP or PDF, up to 10 MB)",
+        "operationId": "receipt_upload_api_loans__loan_id__receipts_post",
+        "parameters": [
+          {
+            "name": "loan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Loan Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_receipt_upload_api_loans__loan_id__receipts_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptOut"
+                  },
+                  "title": "Response Receipt Upload Api Loans  Loan Id  Receipts Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "loans"
+        ],
+        "summary": "Receipts of a loan",
+        "operationId": "receipts_api_loans__loan_id__receipts_get",
+        "parameters": [
+          {
+            "name": "loan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Loan Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptOut"
+                  },
+                  "title": "Response Receipts Api Loans  Loan Id  Receipts Get"
                 }
               }
             }
@@ -983,6 +1083,87 @@
                   },
                   "type": "array",
                   "title": "Response Guarantors Api Persons Guarantors Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/persons/council": {
+      "get": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "«شورای خادمین»: who can be a loan's main guarantor",
+        "operationId": "council_api_persons_council_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonRef"
+                  },
+                  "type": "array",
+                  "title": "Response Council Api Persons Council Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/persons/{person_id}/council": {
+      "put": {
+        "tags": [
+          "persons"
+        ],
+        "summary": "Add to or remove from the council; returns the new list",
+        "operationId": "council_update_api_persons__person_id__council_put",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CouncilUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PersonRef"
+                  },
+                  "title": "Response Council Update Api Persons  Person Id  Council Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1707,6 +1888,87 @@
         }
       }
     },
+    "/api/receipts/{receipt_id}/file": {
+      "get": {
+        "tags": [
+          "receipts"
+        ],
+        "summary": "The receipt itself",
+        "operationId": "file_api_receipts__receipt_id__file_get",
+        "parameters": [
+          {
+            "name": "receipt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Receipt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/receipts/{receipt_id}": {
+      "delete": {
+        "tags": [
+          "receipts"
+        ],
+        "summary": "Remove a receipt from the loan (the file is kept on the server)",
+        "operationId": "remove_api_receipts__receipt_id__delete",
+        "parameters": [
+          {
+            "name": "receipt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Receipt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptOut"
+                  },
+                  "title": "Response Remove Api Receipts  Receipt Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -1943,6 +2205,31 @@
         ],
         "title": "Body_imports_upload_api_imports_post"
       },
+      "Body_receipt_upload_api_loans__loan_id__receipts_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "payment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_receipt_upload_api_loans__loan_id__receipts_post"
+      },
       "CirculationMonth": {
         "properties": {
           "persian_year": {
@@ -2031,6 +2318,19 @@
           "is_default"
         ],
         "title": "ContactRef"
+      },
+      "CouncilUpdate": {
+        "properties": {
+          "member": {
+            "type": "boolean",
+            "title": "Member"
+          }
+        },
+        "type": "object",
+        "required": [
+          "member"
+        ],
+        "title": "CouncilUpdate"
       },
       "CreatedResponse": {
         "properties": {
@@ -2859,6 +3159,26 @@
             ],
             "title": "Guarantor Id"
           },
+          "channel_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Number"
+          },
+          "intermediary_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Intermediary Ids"
+          },
           "liaison_person_id": {
             "anyOf": [
               {
@@ -2939,6 +3259,13 @@
               }
             ]
           },
+          "intermediaries": {
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "type": "array",
+            "title": "Intermediaries"
+          },
           "borrowers": {
             "items": {
               "$ref": "#/components/schemas/LoanPartyRef"
@@ -2961,6 +3288,7 @@
         "required": [
           "topic",
           "guarantor",
+          "intermediaries",
           "borrowers",
           "lenders",
           "totals"
@@ -3161,6 +3489,33 @@
               }
             ],
             "title": "Guarantor Id"
+          },
+          "channel_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Number"
+          },
+          "intermediary_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intermediary Ids"
           },
           "liaison_person_id": {
             "anyOf": [
@@ -4321,6 +4676,52 @@
         "title": "Platform",
         "description": "Messaging platforms (person contacts) and loan request channels."
       },
+      "ReceiptOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "payment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Id"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "payment_id",
+          "content_type",
+          "size",
+          "created_by",
+          "created_at"
+        ],
+        "title": "ReceiptOut"
+      },
       "ReportBucket": {
         "properties": {
           "label_fa": {
@@ -4733,6 +5134,15 @@
           },
           "first_due": {
             "$ref": "#/components/schemas/JalaliDate"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "equal",
+              "alternate"
+            ],
+            "title": "Mode",
+            "default": "equal"
           }
         },
         "type": "object",

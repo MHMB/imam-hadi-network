@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 
 from app.auth import CurrentUser
 from app.db import SessionDep
@@ -21,6 +21,7 @@ from app.schemas.payment import (
     PaymentPreviewRequest,
     ScheduleEdit,
 )
+from app.schemas.receipt import ReceiptOut
 from app.services.loan import get_loan_detail, list_loans
 from app.services.loan_write import create_loan, preview_schedule, update_loan
 from app.services.payment import (
@@ -30,6 +31,7 @@ from app.services.payment import (
     record_payment,
 )
 from app.services.query import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, Page, parse_int_csv
+from app.services.receipt import add_receipt, list_receipts
 
 router = APIRouter(prefix="/api/loans", tags=["loans"])
 
@@ -95,7 +97,7 @@ async def detail(session: SessionDep, loan_id: int) -> LoanDetailResponse:
 @router.post(
     "/schedule-preview",
     response_model=SchedulePreview,
-    summary="Generate a pro-rata installment schedule («همه متناسب»)",
+    summary="Generate a schedule: everyone every month, or lenders in turn («یک‌درمیان»)",
 )
 async def schedule_preview(body: SchedulePreviewRequest) -> SchedulePreview:
     return preview_schedule(body)
@@ -159,3 +161,25 @@ async def schedule_edit(
     out = await get_loan_detail(session, loan_id)
     assert out is not None
     return out
+
+
+@router.post(
+    "/{loan_id}/receipts",
+    response_model=list[ReceiptOut],
+    status_code=201,
+    summary="Attach one receipt (JPEG, PNG, WebP or PDF, up to 10 MB)",
+)
+async def receipt_upload(
+    session: SessionDep,
+    user: CurrentUser,
+    loan_id: int,
+    file: UploadFile,
+    payment_id: int | None = Form(default=None),
+) -> list[ReceiptOut]:
+    await add_receipt(session, user, loan_id, payment_id, file)
+    return await list_receipts(session, loan_id)
+
+
+@router.get("/{loan_id}/receipts", response_model=list[ReceiptOut], summary="Receipts of a loan")
+async def receipts(session: SessionDep, loan_id: int) -> list[ReceiptOut]:
+    return await list_receipts(session, loan_id)

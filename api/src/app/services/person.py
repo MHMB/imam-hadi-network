@@ -20,6 +20,7 @@ from sqlalchemy.orm import aliased
 from app.models import (
     Installment,
     Loan,
+    LoanIntermediary,
     LoanParty,
     Person,
     PersonGuarantor,
@@ -348,8 +349,16 @@ async def get_person_detail(session: AsyncSession, person_id: int) -> PersonDeta
     return PersonDetailResponse(
         person=list_item,
         profile=await get_profile(session, person_obj),
-        guarantees=await _person_guarantees(session, person_id),
-        brokered=await _person_guarantees(session, person_id, Loan.liaison_person_id),
+        guarantees=await _person_guarantees(session, Loan.guarantor_id == person_id),
+        brokered=await _person_guarantees(
+            session,
+            or_(
+                Loan.liaison_person_id == person_id,
+                Loan.id.in_(
+                    select(LoanIntermediary.loan_id).where(LoanIntermediary.person_id == person_id)
+                ),
+            ),
+        ),
         guarantors=guarantors,
         by_year=by_year,
         lifetime=PersonLifetime(
@@ -362,11 +371,8 @@ async def get_person_detail(session: AsyncSession, person_id: int) -> PersonDeta
     )
 
 
-async def _person_guarantees(
-    session: AsyncSession, person_id: int, role_column: Any = Loan.guarantor_id
-) -> PersonGuarantees:
-    """Loans linked to this person through ``role_column`` (guarantor by default,
-    or ``Loan.liaison_person_id`` for brokered loans), with exposure."""
+async def _person_guarantees(session: AsyncSession, linked: Any) -> PersonGuarantees:
+    """Loans matching ``linked`` (guaranteed, or brokered, by one person), with exposure."""
     ty, tm, td = _today_jalali()
     unpaid = Installment.status == InstallmentStatus.unpaid
     late = and_(
@@ -386,7 +392,7 @@ async def _person_guarantees(
         )
         .join(Installment, Installment.loan_party_id == LoanParty.id)
         .join(Loan, Loan.id == LoanParty.loan_id)
-        .where(LoanParty.role == LoanPartyRole.lender, role_column == person_id)
+        .where(LoanParty.role == LoanPartyRole.lender, linked)
         .group_by(LoanParty.loan_id)
         .subquery()
     )
@@ -412,7 +418,7 @@ async def _person_guarantees(
             )
             .outerjoin(money, money.c.loan_id == Loan.id)
             .outerjoin(borrower, borrower.c.loan_id == Loan.id)
-            .where(role_column == person_id)
+            .where(linked)
             .order_by(overdue.desc(), remaining.desc(), Loan.persian_year.desc(), Loan.id.desc())
         )
     ).all()
@@ -436,6 +442,16 @@ async def _person_guarantees(
         overdue=sum((ln.overdue for ln in loans), Decimal(0)),
         loans=loans,
     )
+
+
+async def list_council(session: AsyncSession) -> list[PersonRef]:
+    """«شورای خادمین»: the people who can be a loan's main guarantor."""
+    rows = await session.execute(
+        select(Person.id, Person.full_name, Person.phone)
+        .where(Person.is_council)
+        .order_by(Person.full_name)
+    )
+    return [PersonRef(id=r.id, full_name=r.full_name, phone=r.phone) for r in rows]
 
 
 async def list_guarantor_options(session: AsyncSession) -> list[GuarantorOption]:

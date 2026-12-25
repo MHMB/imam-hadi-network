@@ -37,6 +37,15 @@ export function useGuarantorOptions() {
   });
 }
 
+/** «شورای خادمین»; under "persons" so a person edit or merge refreshes it. */
+export function useCouncil() {
+  return useQuery({ queryKey: ["persons", "council"], queryFn: api.council });
+}
+
+export function useReceipts(loanId: number) {
+  return useQuery({ queryKey: ["receipts", loanId], queryFn: () => api.receipts(loanId) });
+}
+
 export function usePerson(id: number | null | undefined) {
   return useQuery({
     queryKey: ["persons", id],
@@ -155,6 +164,7 @@ const WRITE_KEYS = [
   "payments",
   "audit",
   "liaisons",
+  "receipts",
 ];
 
 /** A write that refreshes every dependent view on success. */

@@ -17,6 +17,8 @@ const ACTION_LABEL: Record<string, string> = {
   link: "اتصال رابط",
   merge: "ادغام افراد تکراری",
   import_members: "بارگذاری فهرست اعضا",
+  add_receipt: "افزودن رسید",
+  remove_receipt: "حذف رسید",
   confirm_data_loss: "تأیید بارگذاری",
 };
 // Same action, but on a payment row shown in its loan's history.
@@ -27,7 +29,10 @@ const PAYMENT_ACTION_LABEL: Record<string, string> = {
 
 const FIELD_LABEL: Record<string, string> = {
   topic_id: "موضوع",
-  guarantor_id: "ضامن قرض",
+  guarantor_id: "ضامن اصلی قرض",
+  intermediaries: "ضامن‌های واسط",
+  channel_number: "شمارهٔ کانال",
+  is_council: "عضو شورای خادمین",
   liaison_person_id: "رابط",
   liaison_label: "رابط (نام در اکسل)",
   source_platform: "پلتفرم",
@@ -113,7 +118,7 @@ function summary(e: AuditEntry): string | null {
   }
   if (e.action === "edit_schedule") {
     const key = (i: Inst) =>
-      `${i.amount}|${i.due_persian_year}/${i.due_persian_month}/${i.due_day_of_month}`;
+      `${Number(i.amount)}|${i.due_persian_year}/${i.due_persian_month}/${i.due_day_of_month}`;
     const old = new Map(((e.before?.installments ?? []) as Inst[]).map((i) => [i.id, key(i)]));
     const now = (e.after?.installments ?? []) as Inst[];
     const changed =

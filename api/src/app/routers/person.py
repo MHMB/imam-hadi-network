@@ -8,14 +8,21 @@ from app.auth import CurrentUser
 from app.db import SessionDep
 from app.schemas.loan_write import CreatedResponse, PersonCreate
 from app.schemas.person import (
+    CouncilUpdate,
     GuarantorOption,
     PersonDetailResponse,
     PersonListItem,
     PersonMerge,
+    PersonRef,
     PersonUpdate,
 )
-from app.services.person import get_person_detail, list_guarantor_options, list_persons
-from app.services.person_edit import create_person, update_person
+from app.services.person import (
+    get_person_detail,
+    list_council,
+    list_guarantor_options,
+    list_persons,
+)
+from app.services.person_edit import create_person, set_council, update_person
 from app.services.person_merge import merge_persons
 from app.services.query import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, Page
 
@@ -60,6 +67,28 @@ async def list_(
 )
 async def guarantors(session: SessionDep) -> list[GuarantorOption]:
     return await list_guarantor_options(session)
+
+
+@router.get(
+    "/council",
+    response_model=list[PersonRef],
+    summary="«شورای خادمین»: who can be a loan's main guarantor",
+)
+async def council(session: SessionDep) -> list[PersonRef]:
+    return await list_council(session)
+
+
+@router.put(
+    "/{person_id}/council",
+    response_model=list[PersonRef],
+    summary="Add to or remove from the council; returns the new list",
+)
+async def council_update(
+    session: SessionDep, user: CurrentUser, person_id: int, body: CouncilUpdate
+) -> list[PersonRef]:
+    if not await set_council(session, user, person_id, body.member):
+        raise HTTPException(status_code=404, detail="person not found")
+    return await list_council(session)
 
 
 @router.get(

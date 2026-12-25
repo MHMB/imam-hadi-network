@@ -69,7 +69,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Generate a pro-rata installment schedule («همه متناسب») */
+        /** Generate a schedule: everyone every month, or lenders in turn («یک‌درمیان») */
         post: operations["schedule_preview_api_loans_schedule_preview_post"];
         delete?: never;
         options?: never;
@@ -129,6 +129,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/loans/{loan_id}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Receipts of a loan */
+        get: operations["receipts_api_loans__loan_id__receipts_get"];
+        put?: never;
+        /** Attach one receipt (JPEG, PNG, WebP or PDF, up to 10 MB) */
+        post: operations["receipt_upload_api_loans__loan_id__receipts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/installments/overdue": {
         parameters: {
             query?: never;
@@ -174,6 +192,40 @@ export interface paths {
         /** Member guarantors for the persons-list filter */
         get: operations["guarantors_api_persons_guarantors_get"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/persons/council": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «شورای خادمین»: who can be a loan's main guarantor */
+        get: operations["council_api_persons_council_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/persons/{person_id}/council": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add to or remove from the council; returns the new list */
+        put: operations["council_update_api_persons__person_id__council_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -401,6 +453,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/receipts/{receipt_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The receipt itself */
+        get: operations["file_api_receipts__receipt_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/receipts/{receipt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a receipt from the loan (the file is kept on the server) */
+        delete: operations["remove_api_receipts__receipt_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -520,6 +606,13 @@ export interface components {
              */
             confirm_app_data_loss: boolean;
         };
+        /** Body_receipt_upload_api_loans__loan_id__receipts_post */
+        Body_receipt_upload_api_loans__loan_id__receipts_post: {
+            /** File */
+            file: string;
+            /** Payment Id */
+            payment_id?: number | null;
+        };
         /**
          * CirculationMonth
          * @description One Jalali month of repayment flow (lender-side installments due).
@@ -555,6 +648,11 @@ export interface components {
             handle: string;
             /** Is Default */
             is_default: boolean;
+        };
+        /** CouncilUpdate */
+        CouncilUpdate: {
+            /** Member */
+            member: boolean;
         };
         /** CreatedResponse */
         CreatedResponse: {
@@ -861,6 +959,10 @@ export interface components {
             issued?: components["schemas"]["JalaliDate"] | null;
             /** Guarantor Id */
             guarantor_id?: number | null;
+            /** Channel Number */
+            channel_number?: string | null;
+            /** Intermediary Ids */
+            intermediary_ids?: number[];
             /** Liaison Person Id */
             liaison_person_id?: number | null;
             /** Liaison Label */
@@ -888,6 +990,8 @@ export interface components {
             };
             topic: components["schemas"]["TopicRef"];
             guarantor: components["schemas"]["PersonRef"] | null;
+            /** Intermediaries */
+            intermediaries: components["schemas"]["PersonRef"][];
             /** Borrowers */
             borrowers: components["schemas"]["LoanPartyRef"][];
             /** Lenders */
@@ -974,6 +1078,10 @@ export interface components {
             topic_id?: number | null;
             /** Guarantor Id */
             guarantor_id?: number | null;
+            /** Channel Number */
+            channel_number?: string | null;
+            /** Intermediary Ids */
+            intermediary_ids?: number[] | null;
             /** Liaison Person Id */
             liaison_person_id?: number | null;
             source_platform?: components["schemas"]["Platform"] | null;
@@ -1339,6 +1447,24 @@ export interface components {
          * @enum {string}
          */
         Platform: "telegram" | "bale" | "eitaa" | "whatsapp" | "rubika" | "phone" | "in_person";
+        /** ReceiptOut */
+        ReceiptOut: {
+            /** Id */
+            id: number;
+            /** Payment Id */
+            payment_id: number | null;
+            /** Content Type */
+            content_type: string;
+            /** Size */
+            size: number;
+            /** Created By */
+            created_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** ReportBucket */
         ReportBucket: {
             /** Label Fa */
@@ -1517,6 +1643,12 @@ export interface components {
             /** Months */
             months: number;
             first_due: components["schemas"]["JalaliDate"];
+            /**
+             * Mode
+             * @default equal
+             * @enum {string}
+             */
+            mode: "equal" | "alternate";
         };
         /** ScheduleRow */
         ScheduleRow: {
@@ -1932,6 +2064,72 @@ export interface operations {
             };
         };
     };
+    receipts_api_loans__loan_id__receipts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receipt_upload_api_loans__loan_id__receipts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loan_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_receipt_upload_api_loans__loan_id__receipts_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     overdue_api_installments_overdue_get: {
         parameters: {
             query?: {
@@ -2063,6 +2261,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GuarantorOption"][];
+                };
+            };
+        };
+    };
+    council_api_persons_council_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonRef"][];
+                };
+            };
+        };
+    };
+    council_update_api_persons__person_id__council_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CouncilUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonRef"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2508,6 +2761,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    file_api_receipts__receipt_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_api_receipts__receipt_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                receipt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptOut"][];
                 };
             };
             /** @description Validation Error */
